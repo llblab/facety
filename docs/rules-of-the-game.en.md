@@ -48,7 +48,7 @@ If a dispute activates against you, unprocessed Self-IDs are suspended, includin
 
 When an eligible Self-ID matures, credit one responsibility unit to its author and each eligible guarantor fixed at creation, subject to debt. The snapshot fixes the roster; the receipt records actual recipients and credit time. A later link does not add a recipient and a departure does not remove one. Guarantors get no FCTY mint for this. An authorized revocation removes the units from the actual recipients, not the current roster.
 
-**Integrity** starts at 1. A loss in a dispute halves it, including for Council members who lose under the participation rule. Each valid matured own Self-ID adds 0.001, up to 1. Halving does not remove units. XP is non-transferable and determines procedural comparisons; buying FCTY does not buy XP.
+**Integrity** starts at 1. A loss in a dispute normally halves it, including for Council members who lose under the participation rule. Losing an appeal you filed costs you the stake, not integrity. Each valid matured own Self-ID adds 0.001, up to 1. Halving does not remove units. XP is non-transferable and determines procedural comparisons; buying FCTY does not buy XP.
 
 ```text
 XP = floor(units * integrity)
@@ -78,7 +78,7 @@ Snapshot membership at the start of each round and count one vote per member. Th
 
 ## Collecting and repaying
 
-Each ordinary winner gets back their own backing and receives what is actually collected from the losing position immediately below. If only the Council or no ordinary recipient is above a losing top stake, burn actual collection. There is no extra compensation to the accused. A separate merits charge may collect eligible mature emission; that does not make Emitter rights stake collateral.
+Each ordinary winner gets back their own backing. Outside appeals, each winner also receives what is actually collected from the losing position immediately below. If a losing top stake has no ordinary recipient above it, burn what was collected, even if the Council entered. The distribution of forfeits in appeals is still open. There is no extra compensation to the accused. A separate merits charge may collect eligible mature emission; that does not make Emitter rights stake collateral.
 
 **Debt** is the uncollected part of a losing stake or other applicable charge, not a payment or burn. Repay the oldest debt first from later mature emission, preserving the initial veto window. While the emission balance is negative, you cannot open invitations or guarantees and your acts earn no units for you or your guarantors. Valid own maturities still repair integrity. There is no debt ceiling, no catch-up credit and no Facety Treasury. Burned FCTY stay burned.
 
@@ -96,7 +96,11 @@ In a false identity case the accused owes 7 FCTY toward the first accuser's awar
 
 A proven duplicate invalidates the second account and recovery reaches its holder. An unwitting inviter is acquitted with a qualifying co-presence artifact jointly signed before the invitation. The acquittal spares the inviter a finding against them for that invitation, loss of other guarantees as a penalty, and the corresponding loss of integrity or units. Signatures alone do not prove co-presence; authenticity and recognition still need rules. The cluster remedy combines scrutiny, a chance to prove reality, partial invalidation, liability and actual recovery. People wrongly cut off can appeal and receive fee-free repair of honest links. A broken path itself proves no violation.
 
-An affected person can request an **appeal** of a closed case. A request takes no slot and starts no clock. A qualified participant with more XP than the prior accuser, or the Council collectively, must file against the prior accuser's opening. The prior accuser is now the accused. The filing holds their slot; after 24 hours the uncancelled appeal activates with a fresh Council electorate and a seven-day first round. The choices are confirm the verdict, reverse it and authorize restoration, or defer. Appeal finances remain open; neither a zero-cost filing nor a mandatory stake follows.
+An affected person can request an **appeal** of a closed case. A request takes no slot and starts no clock. A qualified participant with more XP than the prior accuser, or the Council collectively, must file against the prior accuser's opening. The prior accuser is now the accused. The filing holds their slot. If you file as a participant, you reserve the full first stake. The amount and where a forfeited stake goes are still open.
+
+After 24 hours an uncancelled appeal starts at position 1 on a new [ordinary ladder](#joining-and-deciding). The Council intervenes on the same terms as in other disputes. Without a response or Council entry, the appellant wins at the deadline. Losing your appeal costs you the stake but does not halve your integrity. If you win, the verdict authorizes reversal. At execution the author of the wrongful opening and the guarantors responsible when it was filed lose half their integrity.
+
+Once the appeal closes, its opening can itself be challenged. That starts a new dispute, not an extension of the old one. How to handle earlier remedies if a reversal is later overturned is still open.
 
 Execute an authorized reversal by restoring status and units revoked by that verdict to the original recipients, replaying integrity without that loss, and cancelling only the unpaid debt attributable to that verdict. For example, pay 5 on debts of 7 and then 7: reversing the first leaves the second at 7 and does not refund the earlier 5. Keep other losses, later repairs, other cases and holds, and all prior burns. Status alone is not restoration. No catch-up issuance, refund of transferred money or duplicate credit after key recovery is assumed; admission, execution, refunds and migration still need rules.
 

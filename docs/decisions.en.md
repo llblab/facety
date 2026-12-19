@@ -18,6 +18,8 @@ For subsequent decisions, record the ID, date, status, one-line paraphrase, what
 
 **D203 — [SELECTED], 2026-11-23.** Under the owner's reference-stage clarifications, replace the earlier author-first merits route and one-FCTY correction proposal with direct, fully funded voluntary correction: one FCTY of source backing or replacement restitution plus a separate one-FCTY fee. Preserve earlier external proceedings. Remove only the target's valid observation, actual units and maturity repair. Preserve its historical position and later signatures and times; continuity does not require constant appearance or fill temporal gaps. See [Voluntary correction](facety.protocol.en.md#voluntary-correction).
 
+**D206 — [OWNER SELECTED], 2026-12-20.** An [appeal](facety.protocol.en.md#appeal) challenges a closed case's opening on a new ordinary ladder, replacing automatic Council review. Council intervention follows the general rules. The appeal opening can itself be challenged after closure. A losing appellant risks money, not integrity; a successful challenge carries integrity loss for the wrongful opening's author and responsible filing-time guarantors. Pricing, allocation and reconciliation of successive reversals remain open.
+
 ## Research and development decisions
 
 These decisions govern how the proposal is investigated and maintained. They add no conditions to Self-ID, admission, monetary rights or Council authority.

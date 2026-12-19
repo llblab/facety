@@ -32,7 +32,9 @@ Beyond the protocol's [one-act collection-before-cut case](docs/facety.protocol.
 
 ### Q25-C: admitted appeal and exact restoration
 
-Under [Appeal](docs/facety.protocol.en.md#appeal), which evidence, linked records and authenticated authorities admit and execute the appeal and fee-free repair of wrongfully cut links? Bind financial scope, stake and allocation, opening merits sanctions and transferred-money refunds without assuming a Treasury or free filing. A request is not a reversal and status alone is not restoration. The [core fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and omits financial effects; the population runner supplies conditional approved reversals.
+Under [Appeal](docs/facety.protocol.en.md#appeal), which evidence, linked records and authenticated authorities admit and execute the appeal and fee-free repair of wrongfully cut links? Bind the participant's base stake and forfeiture destination, collective initiation on the ladder and its funding, opening merits amounts and transferred-money refunds. Do not infer a Treasury or an identity-case price. The [legacy fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and bypasses the ladder; the population runner supplies conditional approved reversals.
+
+When a successful appeal is itself overturned, which earlier effects are reinstated, at what time and with what attribution? Distinguish the appellant's loss on their own ladder from a later finding against their opening. Account for intervening repairs, payments, independent cases and already executed losses without duplicate enforcement. Clarify the target and remedy when the original defense won and the original opener already lost.
 
 #### Q25-C1: recovery migration and collective authority
 
