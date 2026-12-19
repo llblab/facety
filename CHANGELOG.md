@@ -6,6 +6,7 @@ Decisions and dates live in the [decision log](docs/decisions.en.md#decision-log
 
 ## Unreleased
 
+- A2: added a read-only invitation integrity plan. Supplied findings select the creator and responsible issuance-time guarantors independently; funding and current partners cannot substitute. Tests cover dismissal, creator acquittal, changed links and projected XP. No case execution, new fault rule or financial terms.
 - A2: fixed repeat application of supplemental identity-case penalties. Replays and changes to the fraction refuse without mutation, even when the first cut rounded to zero. A distinct ordinary loss remains reversible alongside the supplemental duty. Cross-case event identity is still open.
 - A2: verified the trusted appeal path in both reversal orders with partial, exact and cross-case repayment. A reversal after a defense win cancels a fractional shortfall while preserving the original transfer and paid burns. No change to financial rules or appeal funding.
 - D205 resumes reference work only (A2 through B2). The trusted single-position Self-ID fixture now executes either supplied verdict. Dismissal burns only the reserved first stake, halves the accuser's integrity, preserves the author's acts and releases surviving maturities. Matching replay is idempotent; restoration removes the case penalty without refunding the burn. No production adjudication or launch authorization.

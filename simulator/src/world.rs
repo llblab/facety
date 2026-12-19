@@ -31,6 +31,7 @@ mod emission;
 mod event_log;
 #[path = "links.rs"]
 mod links;
+pub use links::{InvitationIntegrityPlan, InvitationLoss, TrustedInvitationFinding};
 #[path = "self_id_case.rs"]
 mod self_id_case;
 pub use self_id_case::{
@@ -1144,10 +1145,17 @@ impl World {
 
     // ---- XP and acts -----------------------------------------------------------------------------------------------
 
+    fn xp_at_integrity(units: i32, coef: u32) -> i32 {
+        if units > 0 {
+            (i64::from(units) * i64::from(coef) / i64::from(COEF_ONE)) as i32
+        } else {
+            units
+        }
+    }
+
     fn refresh_xp(&mut self, id: Id) {
-        let integrity = self.cfg.integrity;
         let s = &mut self.subjects[id as usize];
-        s.xp = if integrity && s.raw > 0 { (i64::from(s.raw) * i64::from(s.coef) / i64::from(COEF_ONE)) as i32 } else { s.raw };
+        s.xp = if self.cfg.integrity { Self::xp_at_integrity(s.raw, s.coef) } else { s.raw };
     }
 
     fn bump(&mut self, id: Id, delta: i32) {
@@ -1276,6 +1284,12 @@ impl World {
     }
 
     // ---- key loss and social recovery (D135, a customizable starting point) -----------------------------------------
+
+    /// Reference remedies cannot redirect a historical obligation across a key loss or recovery.
+    fn recovery_involved(&self, id: Id) -> bool {
+        let s = &self.subjects[id as usize];
+        s.recovers.is_some() || s.lost_key || s.restored_xp != 0 || self.recovery_log.iter().any(|&(successor, source, _)| successor == id || source == id)
+    }
 
     /// The holder loses the private key: the account can no longer act, and its current mutual guarantors are recorded as the
     /// previous guarantors of the NFT chain.
@@ -1981,18 +1995,23 @@ mod tests {
         w.audit().unwrap();
     }
 
-    #[test]
-    fn invitation_provenance_survives_roster_changes_veto_and_link_termination() {
+    fn changed_invitation_roster() -> (World, u32) {
         let mut base = world(8);
         rights(&mut base, &(0..8).collect::<Vec<_>>());
         let old_right = base.eligible_emission(0).unwrap();
         let funding = base.create_self_id(0).unwrap();
-        let source_roster = base.act_guarantors(funding).to_vec();
         base.tick(base.now() + DAY);
         base.open_valence(0, 3, old_right).unwrap();
         base.open_valence(3, 0, base.eligible_emission(3).unwrap()).unwrap();
         let departing = base.open_val[&(1, 0)];
         base.withdraw_valence(1, departing).unwrap();
+        (base, funding)
+    }
+
+    #[test]
+    fn invitation_provenance_survives_roster_changes_veto_and_link_termination() {
+        let (base, funding) = changed_invitation_roster();
+        let source_roster = base.act_guarantors(funding).to_vec();
         let issuance_roster = base.mutual_partners(0);
         assert!(source_roster.contains(&1) && !source_roster.contains(&3));
         assert!(!issuance_roster.contains(&1) && issuance_roster.contains(&3));
@@ -2034,6 +2053,63 @@ mod tests {
             assert_eq!(credit.recipients.as_ref(), [&[0], source_roster.as_slice()].concat());
             w.audit().unwrap();
         }
+    }
+
+    #[test]
+    fn invitation_integrity_uses_explicit_findings_and_only_the_issuance_roster() {
+        use TrustedInvitationFinding::*;
+        let (mut w, funding) = changed_invitation_roster();
+        let issued_at = w.now();
+        let inv = w.create_invitation(0, funding).unwrap();
+        let target = TransactionTarget::Invitation(inv);
+        let supplied = TrustedAdmissionPremises { admission: TrustedPremise::Supplied, historical_duty: TrustedPremise::Supplied };
+        assert!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2]).is_err());
+        let mut vetoed = w.clone();
+        vetoed.cancel_invitation(3, inv).unwrap();
+        assert!(vetoed.invitation_integrity_plan(target, supplied, CreatorLiable, &[2]).is_err());
+        w.withdraw_valence(2, w.open_valence_of(2, 0).unwrap()).unwrap();
+        w.tick(w.now() + DAY);
+        let entrant = w.accept_invitation(inv).unwrap();
+        w.penalize_xp(2, 0.5);
+        let before = w.snapshot();
+        // 1 guaranteed only the funding act, 2 left after issuance, 3 joined before it, and
+        // the entrant is a current partner. Other issuance partners have no supplied finding.
+        let plan = w.invitation_integrity_plan(target, supplied, CreatorLiable, &[3, 2]).unwrap();
+        assert_eq!((plan.target, plan.creator, plan.issued_at, plan.finding), (target, 0, issued_at, CreatorLiable));
+        assert_eq!(plan.losses.iter().map(|l| l.subject).collect::<Vec<_>>(), [0, 2, 3]);
+        assert_eq!(plan.losses[1].coefficient_after, COEF_ONE / 4);
+        let mut reference = w.clone();
+        for loss in &plan.losses {
+            let id = loss.subject;
+            assert_eq!(loss.coefficient_before, w.coefficient(id));
+            reference.penalize_xp(id, 0.5);
+            assert_eq!((loss.coefficient_after, loss.xp_after), (reference.coefficient(id), reference.xp(id)));
+        }
+        reference.audit().unwrap();
+        let acquitted = w.invitation_integrity_plan(target, supplied, CreatorAcquitted, &[2]).unwrap();
+        assert_eq!(acquitted.losses, [plan.losses[1]]);
+        assert!(w.invitation_integrity_plan(target, supplied, NotUpheld, &[]).unwrap().losses.is_empty());
+        assert!(w.invitation_integrity_plan(target, supplied, NotUpheld, &[2]).is_err());
+        for invalid in [0, 1, 2, entrant, Id::MAX] {
+            assert!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2, invalid]).is_err());
+        }
+        for wrong in [TransactionTarget::SelfId(inv), TransactionTarget::Opening(inv), TransactionTarget::Invitation(u32::MAX)] {
+            assert!(w.invitation_integrity_plan(wrong, supplied, CreatorLiable, &[2]).is_err());
+        }
+        for missing in [
+            TrustedAdmissionPremises { admission: TrustedPremise::Missing, ..supplied },
+            TrustedAdmissionPremises { historical_duty: TrustedPremise::Missing, ..supplied },
+        ] {
+            assert!(w.invitation_integrity_plan(target, missing, CreatorLiable, &[2]).is_err());
+        }
+        assert_eq!(w.snapshot(), before);
+        w.end_invitation_link(0, inv).unwrap();
+        assert_eq!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2, 3]), Ok(plan));
+        w.lose_key(3).unwrap();
+        assert!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2, 3]).is_err());
+        assert!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2]).is_ok());
+        w.cfg.integrity = false;
+        assert!(w.invitation_integrity_plan(target, supplied, CreatorLiable, &[2]).is_err());
     }
 
     #[test]

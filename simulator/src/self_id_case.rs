@@ -374,10 +374,6 @@ impl World {
             return Err(Reject("the original guarantor roster has an unusable role"));
         }
         // A completed key recovery moved receipts and liability to a successor under a separate OPEN contract (Q25-C1).
-        let recovered = |id: Id| {
-            let s = &self.subjects[id as usize];
-            s.recovers.is_some() || s.lost_key || s.restored_xp != 0 || self.recovery_log.iter().any(|&(successor, source, _)| successor == id || source == id)
-        };
         let mut touched: Vec<Id> = Vec::with_capacity(2 * affected.len() + source_guarantors.len() + 1);
         touched.push(accused);
         touched.extend(source_guarantors.iter().copied());
@@ -386,7 +382,7 @@ impl World {
                 touched.extend(credit.recipients.iter().copied());
             }
         }
-        if touched.iter().copied().any(recovered) || (!upheld && recovered(accuser)) {
+        if touched.into_iter().any(|id| self.recovery_involved(id)) || (!upheld && self.recovery_involved(accuser)) {
             return Err(Reject("a completed key recovery interacts with this case"));
         }
         // Collection uses the existing selected soft-backing custody (D166): spendable liquid, then mature own

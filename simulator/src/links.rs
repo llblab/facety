@@ -2,6 +2,34 @@
 //! invitations. World owns the economic mutations; a guarantor who leaves keeps the units already credited (D166).
 use super::*;
 
+/// A supplied finding about the invitation, never inferred from an identity verdict or an artifact.
+/// Acquittal concerns only the creator; any guarantor findings must be supplied independently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrustedInvitationFinding {
+    NotUpheld,
+    CreatorLiable,
+    CreatorAcquitted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvitationLoss {
+    pub subject: Id,
+    pub coefficient_before: u32,
+    pub coefficient_after: u32,
+    pub xp_after: i32,
+}
+
+/// Read-only integrity component at the current state, not authority to execute a case or collect money.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvitationIntegrityPlan {
+    pub target: TransactionTarget,
+    pub creator: Id,
+    pub issued_at: i64,
+    pub finding: TrustedInvitationFinding,
+    /// Creator first if liable, then only the externally qualified issuance guarantors in ID order.
+    pub losses: Vec<InvitationLoss>,
+}
+
 impl World {
     // ---- guarantees ------------------------------------------------------------------------------------------------
 
@@ -245,6 +273,54 @@ impl World {
             rels: Vec::new(),
         });
         Ok((self.invitations.len() - 1) as u32)
+    }
+
+    /// Project the selected integrity effect for an accepted invitation, even after its link ends.
+    /// No current partners, funding receipts, or implied liability for the full roster.
+    pub fn invitation_integrity_plan(
+        &self,
+        target: TransactionTarget,
+        premises: TrustedAdmissionPremises,
+        finding: TrustedInvitationFinding,
+        responsible_guarantors: &[Id],
+    ) -> Result<InvitationIntegrityPlan, Reject> {
+        if premises.admission != TrustedPremise::Supplied || premises.historical_duty != TrustedPremise::Supplied {
+            return Err(Reject("invitation admission and historical duty must be supplied externally"));
+        }
+        let TransactionTarget::Invitation(id) = target else {
+            return Err(Reject("an invitation finding requires an invitation transaction"));
+        };
+        let record = self.transaction_provenance(target)?;
+        if !matches!(self.invitation(id).status, InvStatus::Active | InvStatus::Closed) {
+            return Err(Reject("the integrity fixture requires a previously accepted invitation"));
+        }
+        if !self.cfg.integrity || !self.cfg.halve_losers || self.cfg.halving_spares_council {
+            return Err(Reject("the invitation fixture requires the selected integrity and halving settings"));
+        }
+        if finding == TrustedInvitationFinding::NotUpheld && !responsible_guarantors.is_empty() {
+            return Err(Reject("a dismissed challenge cannot assign invitation losses"));
+        }
+        if responsible_guarantors.len() > record.guarantors.len() {
+            return Err(Reject("too many responsible invitation guarantors"));
+        }
+        let mut guarantors = responsible_guarantors.to_vec();
+        guarantors.sort_unstable();
+        if guarantors.windows(2).any(|pair| pair[0] == pair[1]) || guarantors.iter().any(|g| record.guarantors.binary_search(g).is_err()) {
+            return Err(Reject("responsible guarantors must be distinct members of the issuance roster"));
+        }
+        let creator = record.author;
+        let liable_creator = (finding == TrustedInvitationFinding::CreatorLiable).then_some(creator);
+        let mut losses = Vec::new();
+        for subject in liable_creator.into_iter().chain(guarantors) {
+            if self.recovery_involved(subject) {
+                return Err(Reject("invitation loss across key recovery needs a migration contract"));
+            }
+            let coefficient_before = self.coefficient(subject);
+            let coefficient_after = grid_penalty(coefficient_before, 0.5);
+            let xp_after = Self::xp_at_integrity(self.responsibility_units(subject), coefficient_after);
+            losses.push(InvitationLoss { subject, coefficient_before, coefficient_after, xp_after });
+        }
+        Ok(InvitationIntegrityPlan { target, creator, issued_at: record.recorded_at, finding, losses })
     }
 
     /// Admit the invited account after the freeze. The new account and the creator guarantee each other.
