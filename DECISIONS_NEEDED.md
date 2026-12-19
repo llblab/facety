@@ -32,7 +32,9 @@ Beyond the protocol's [one-act collection-before-cut case](docs/facety.protocol.
 
 ### Q25-C: admitted appeal and exact restoration
 
-Under [Appeal](docs/facety.protocol.en.md#appeal), which evidence, linked records and authenticated authorities admit and execute the appeal and fee-free repair of wrongfully cut links? The [doubled stake](docs/facety.protocol.en.md#stakes) fixes collateral, not compensation. If the appellant wins without opposition, their own backing is due back and there is no opposing position to collect from. What pays for the prior loss? Distinguish the payer, the person who actually lost funds and the filing participant; they need not coincide. Bind the eligible loss, shortfall, forfeiture destination, collective initiation and funding, opening merits amounts and transferred-money refunds. Neither unpaid debt nor a past burn supplies funds. Do not infer a Treasury. The [legacy fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and bypasses the ladder; the population runner supplies conditional approved reversals.
+Under [Appeal](docs/facety.protocol.en.md#appeal), only the prior accused can file. The ordinary challenger needed higher XP than the accused, yet the appellant must now outrank that challenger. An adverse verdict can also remove units, halve integrity or invalidate the account. Should personal filing have an exception to the first-position XP gate? Separately, bind authenticated access after invalidation or key loss, funding access, evidence, linked records, execution and fee-free repair of wrongfully cut links. A review request or a willing third party does not solve admission. How does someone wrongly invalidated by a subtree remedy obtain correction if the case was against someone else?
+
+The [doubled stake](docs/facety.protocol.en.md#stakes) fixes collateral, not compensation. If the appellant wins without opposition, their own backing is due back and there is no opposing position to collect from. What pays for the prior loss? Distinguish the appellant's loss from losses of other affected parties. Bind the payer, eligible loss, shortfall, forfeiture destination, opening merits amounts and transferred-money refunds. Neither unpaid debt nor a past burn supplies funds. Do not infer a Treasury. The [legacy fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and bypasses the ladder; the population runner supplies conditional approved reversals.
 
 When a successful appeal is itself overturned, which earlier effects are reinstated, at what time and with what attribution? Distinguish the appellant's loss on their own ladder from a later finding against their opening. Account for intervening repairs, payments, independent cases and already executed losses without duplicate enforcement. Clarify the target and remedy when the original defense won and the original opener already lost.
 
@@ -40,7 +42,7 @@ When a successful appeal is itself overturned, which earlier effects are reinsta
 
 After key recovery, should an authorized correction flow to the successor with explicit attribution, or should the retired source's history stay frozen and only future effects be corrected? Bind how receipts, recalculated integrity, inherited caps and liabilities carry over without reviving the source, duplicating credit or rewriting unrelated events. The simulator refuses before mutation and retains the recognized reversal for retry; that witnesses the gap, not a migration rule.
 
-Who can authenticate collective initiation, and how do a collective decision and the entering member's action map to individual holds, penalties and payments? Keep the XP-weighted network referendum separate, with its own proposal, snapshot and executor.
+Who can authenticate Council intervention, and how do a collective decision and the entering member's action map to individual holds, penalties and payments? Keep the XP-weighted network referendum separate, with its own proposal, snapshot and executor.
 
 ### Q25-D: actual voluntary work and permission for a session
 
@@ -71,7 +73,7 @@ Choose a canonical production order, record encoding, numeric and storage limits
 
 Two engineering approaches are available: a staged `core`/`alloc` transition subset behind a simulator adapter, or a larger World extraction. The staged boundary limits migration risk and supports event-by-event differential replay, but initially excludes more operations; the larger cut covers more interactions at greater coupling and verification cost. The delegated reference extraction is authorized once a complete independent World replay baseline is frozen. The baseline must bind its event set, ordering version, full semantic-state encoding, bounds and atomic rejection semantics. A noncryptographic test fingerprint is not an authenticated ledger commitment; `no_std` compatibility alone proves no bounded runtime cost. Off-chain search and on-chain submitted-witness verification remain separate. No external crate or Substrate dependency is implied.
 
-Collective initiation and individual effect attribution also need the contracts in [Q25-C1](#q25-c1-recovery-migration-and-collective-authority).
+Council intervention and individual effect attribution also need the contracts in [Q25-C1](#q25-c1-recovery-migration-and-collective-authority).
 
 ## Q28: launch observation records, identifiability and privacy
 

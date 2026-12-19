@@ -22,6 +22,8 @@ For subsequent decisions, record the ID, date, status, one-line paraphrase, what
 
 **D207 — [OWNER SELECTED], 2026-12-20.** Set a participant's [appeal base](facety.protocol.en.md#stakes) to twice the immediately challenged case's first stake, including on further appeal. The rationale is to allow for the prior loss alongside a new stake of equal nominal size. This fixes pricing left open in D206, not an actual refund, payer, recipient or distribution rule. See [appeal execution](../DECISIONS_NEEDED.md#q25-c-admitted-appeal-and-exact-restoration).
 
+**D208 — [OWNER SELECTED], 2026-12-20.** Restrict [appeal filing](facety.protocol.en.md#appeal) to the accused in the case under review. This replaces third-party and collective Council filing, not requests for review, later ladder entry or ordinary Council intervention. No XP or account-access exception or compensation rule was selected. See [appeal access](../DECISIONS_NEEDED.md#q25-c-admitted-appeal-and-exact-restoration).
+
 ## Research and development decisions
 
 These decisions govern how the proposal is investigated and maintained. They add no conditions to Self-ID, admission, monetary rights or Council authority.
