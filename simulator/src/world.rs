@@ -73,6 +73,8 @@ pub enum TransactionTarget {
     Invitation(u32),
     /// A recorded ordinary-case opening, keyed by case ID; an already-active fixture alone is not a transaction.
     Opening(u32),
+    /// The filing of a challenge to a Self-ID, keyed by case ID, not by the challenged act ID.
+    SelfIdOpening(u32),
 }
 
 /// An actual source receipt, including suspended empty receipts and retained revoked recipients.
@@ -832,6 +834,10 @@ impl World {
                 let opening = self.case_opening(id).ok_or(Reject("no recorded opening transaction"))?;
                 (opening.author, opening.recorded_at, opening.guarantors.as_slice(), None, None)
             }
+            TransactionTarget::SelfIdOpening(id) => {
+                let opening = self.self_id_case(id).ok_or(Reject("no recorded Self-ID opening transaction"))?;
+                (opening.author, opening.recorded_at, opening.author_guarantors.as_slice(), None, None)
+            }
         };
         Ok(TransactionProvenance { target, author, recorded_at, guarantors, funding_source, xp_receipt })
     }
@@ -925,6 +931,11 @@ impl World {
     /// Mutual guarantee partners that are accepted accounts, ascending by index.
     pub fn mutual_partners(&self, id: Id) -> Vec<Id> {
         self.graph.out(id).iter().copied().filter(|&o| self.graph.has_edge(o, id) && self.accepted(o)).collect()
+    }
+
+    /// Check the retained snapshot's structure, never membership in today's graph.
+    fn valid_guarantor_roster(&self, author: Id, roster: &[Id]) -> bool {
+        roster.iter().all(|&id| id != author && (id as usize) < self.subjects.len()) && roster.windows(2).all(|pair| pair[0] < pair[1])
     }
 
     pub fn eligible_guarantors(&self, id: Id) -> Vec<Id> {
@@ -1426,16 +1437,13 @@ impl World {
         self.audit_dispute_slots()?;
         self.audit_corrections()?;
         for (id, opening) in self.case_openings.iter().enumerate().filter_map(|(id, opening)| opening.as_ref().map(|opening| (id, opening))) {
-            let distinct: HashSet<Id> = opening.guarantors.iter().copied().collect();
             if opening.author as usize >= self.subjects.len()
                 || opening.accused as usize >= self.subjects.len()
                 || opening.author == opening.accused
                 || opening.author_xp_at_recording <= opening.accused_xp_at_recording
                 || opening.recorded_at > self.now
                 || opening.recorded_at.checked_add(MATURITY_HOURS) != Some(opening.matures_at)
-                || distinct.len() != opening.guarantors.len()
-                || distinct.contains(&opening.author)
-                || opening.guarantors.iter().any(|&g| g as usize >= self.subjects.len())
+                || !self.valid_guarantor_roster(opening.author, &opening.guarantors)
             {
                 return Err(format!("opening {id} has invalid recording provenance"));
             }
@@ -1617,7 +1625,7 @@ impl World {
             {
                 return Err(format!("invitation {id} has invalid or reused funding provenance"));
             }
-            if v.guarantors.iter().any(|&g| g == v.creator || g as usize >= n) || v.guarantors.windows(2).any(|pair| pair[0] >= pair[1]) {
+            if !self.valid_guarantor_roster(v.creator, &v.guarantors) {
                 return Err(format!("invitation {id} has an invalid historical guarantor roster"));
             }
             if matches!(v.status, InvStatus::Pending | InvStatus::Active) {
@@ -2945,6 +2953,84 @@ mod tests {
         assert_eq!(w.case_opening(case).unwrap().stage, OpeningStage::Final);
         assert!(w.cancel_pending_opening(case, author).is_err());
         w.audit().unwrap();
+    }
+
+    #[test]
+    fn typed_openings_keep_their_own_filing_rosters_without_expanding_appeal_authority() {
+        let mut w = World::new(Config { base_stake: Some(7), ..Config::default() }, 8, &ring(8));
+        rights(&mut w, &[0, 1, 2, 3, 4, 6, 7]);
+        let source = w.create_self_id(5).unwrap();
+        for _ in 0..7 {
+            rights(&mut w, &[0]);
+        }
+        for act in w.eligible_emissions(0, DAY) {
+            w.convert_to_collector(0, act).unwrap();
+        }
+        let ordinary = w.record_case_opening(&[0, 4]).unwrap();
+        let ordinary_at = w.now();
+        w.withdraw_valence(1, w.open_valence_of(1, 0).unwrap()).unwrap();
+        w.tick(ordinary_at + 1);
+        let supplied = TrustedAdmissionPremises { admission: TrustedPremise::Supplied, historical_duty: TrustedPremise::Supplied };
+        let case = w.record_self_id_case_fixture(0, TransactionTarget::SelfId(source), supplied).unwrap();
+        assert_ne!(case, source);
+        assert_eq!(w.spendable(0), Amount::ZERO, "both filings own their distinct reservations");
+        let target = TransactionTarget::SelfIdOpening(case);
+        let check = |w: &World| {
+            let identity = w.transaction_provenance(TransactionTarget::Opening(ordinary)).unwrap();
+            let opening = w.transaction_provenance(target).unwrap();
+            assert_eq!((identity.author, identity.recorded_at), (0, ordinary_at));
+            assert_eq!(identity.guarantors, [1, 2, 6, 7]);
+            assert_eq!((opening.target, opening.author, opening.recorded_at), (target, 0, ordinary_at + 1));
+            assert_eq!(opening.guarantors, [2, 6, 7]);
+            assert_eq!((opening.funding_source, opening.xp_receipt), (None, None));
+            let challenged = w.transaction_provenance(TransactionTarget::SelfId(source)).unwrap();
+            assert_eq!(challenged.guarantors, [3, 4, 6, 7]);
+            assert!(w.transaction_provenance(TransactionTarget::Opening(case)).is_err());
+            for wrong in [ordinary, source, u32::MAX] {
+                assert!(w.transaction_provenance(TransactionTarget::SelfIdOpening(wrong)).is_err());
+            }
+            w.audit().unwrap();
+        };
+        check(&w);
+        w.withdraw_valence(2, w.open_valence_of(2, 0).unwrap()).unwrap();
+        assert_eq!(w.mutual_partners(0), [6, 7]);
+        let mut cancelled = w.clone();
+        assert!(cancelled.cancel_self_id_case_opening(case, 1).is_err());
+        cancelled.cancel_self_id_case_opening(case, 2).unwrap();
+        check(&cancelled);
+
+        w.tick(w.now() + DAY);
+        check(&w);
+        w.tick(w.case_deadline(case).unwrap());
+        // Deliberately corrupt retained records, not the live graph.
+        for invalid in [vec![0, 2, 6, 7], vec![2, 2, 7], vec![6, 2, 7], vec![2, 6, Id::MAX]] {
+            let mut bad = w.clone();
+            bad.self_id_cases[case as usize].as_mut().unwrap().author_guarantors = invalid;
+            assert!(bad.audit().unwrap_err().contains("invalid recording provenance"));
+        }
+        let mut bad = w.clone();
+        bad.self_id_cases[case as usize].as_mut().unwrap().source_guarantors = vec![2, 6, 7];
+        assert!(bad.audit().unwrap_err().contains("invalid recording provenance"));
+        let corrupt = bad.snapshot();
+        assert!(bad.settle_self_id_case_fixture(case, TrustedMerits::UpheldSupplied).is_err());
+        assert_eq!(bad.snapshot(), corrupt);
+
+        w.settle_case(ordinary, Some(Side::Accused)).unwrap();
+        w.settle_self_id_case_fixture(case, TrustedMerits::NotUpheldSupplied).unwrap();
+        check(&w);
+        let before = w.snapshot();
+        assert!(w.request_appeal(case, 0).is_err());
+        assert_eq!(w.snapshot(), before);
+        let request = w.request_appeal(ordinary, 0).unwrap();
+        assert_eq!(request, 0);
+        let before = w.snapshot();
+        assert!(w.record_transaction_appeal_fixture(request, target, AppealInitiator::TrustedCollectiveCouncil).is_err());
+        assert_eq!(w.snapshot(), before);
+        assert_eq!(w.record_appeal_opening_fixture(request, AppealInitiator::TrustedCollectiveCouncil), Ok(0));
+        check(&w);
+
+        w.appeal_requests[request as usize].prior_case = case;
+        assert!(w.audit().unwrap_err().contains("invalid appeal request provenance"));
     }
 
     #[test]

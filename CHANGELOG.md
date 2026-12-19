@@ -6,6 +6,7 @@ Decisions and dates live in the [decision log](docs/decisions.en.md#decision-log
 
 ## Unreleased
 
+- A2: exposed funded Self-ID challenge openings separately from ordinary filings. The typed view preserves the challenger's filing-time roster; structural checks reject malformed rosters and a mismatched challenged-act snapshot. Reading an opening grants no new appeal or penalty authority.
 - A2: added a read-only invitation integrity plan. Supplied findings select the creator and responsible issuance-time guarantors independently; funding and current partners cannot substitute. Tests cover dismissal, creator acquittal, changed links and projected XP. No case execution, new fault rule or financial terms.
 - A2: fixed repeat application of supplemental identity-case penalties. Replays and changes to the fraction refuse without mutation, even when the first cut rounded to zero. A distinct ordinary loss remains reversible alongside the supplemental duty. Cross-case event identity is still open.
 - A2: verified the trusted appeal path in both reversal orders with partial, exact and cross-case repayment. A reversal after a defense win cancels a fractional shortfall while preserving the original transfer and paid burns. No change to financial rules or appeal funding.

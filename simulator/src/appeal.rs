@@ -402,7 +402,7 @@ impl World {
         for request in &self.appeal_requests {
             if request.affected as usize >= self.subjects.len()
                 || request.requested_at > self.now
-                || self.case_effects.get(request.prior_case as usize).and_then(Option::as_ref).is_none()
+                || self.case_effects.get(request.prior_case as usize).and_then(Option::as_ref).is_none_or(|effects| effects.kind != CaseKind::Identity)
             {
                 return Err("invalid appeal request provenance".into());
             }
@@ -429,9 +429,7 @@ impl World {
                         || author == appeal.accused
                         || appeal.author_xp_at_recording.is_none_or(|xp| xp <= appeal.accused_xp_at_recording)
                         || appeal.cancelled_by.is_some_and(|actor| actor != author && !appeal.guarantors.contains(&actor))
-                        || appeal.guarantors.contains(&author)
-                        || appeal.guarantors.iter().any(|&g| g as usize >= self.subjects.len())
-                        || appeal.guarantors.iter().copied().collect::<HashSet<_>>().len() != appeal.guarantors.len()
+                        || !self.valid_guarantor_roster(author, &appeal.guarantors)
                     {
                         return Err("invalid appeal participant provenance".into());
                     }

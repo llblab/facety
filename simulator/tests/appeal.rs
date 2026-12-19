@@ -257,9 +257,13 @@ fn typed_appeal_targets_reject_aliases_and_unrelated_openings_before_mutation() 
     assert!(w.transaction_provenance(TransactionTarget::Invitation(prior)).is_ok());
     assert!(w.transaction_provenance(TransactionTarget::Opening(unrelated)).is_ok());
     let before = w.clone();
-    for target in
-        [TransactionTarget::SelfId(prior), TransactionTarget::Invitation(prior), TransactionTarget::Opening(unrelated), TransactionTarget::Opening(u32::MAX)]
-    {
+    for target in [
+        TransactionTarget::SelfId(prior),
+        TransactionTarget::Invitation(prior),
+        TransactionTarget::SelfIdOpening(prior),
+        TransactionTarget::Opening(unrelated),
+        TransactionTarget::Opening(u32::MAX),
+    ] {
         let error = w.record_transaction_appeal_fixture(request, target, AppealInitiator::TrustedCollectiveCouncil).unwrap_err();
         assert!(error.0.contains("requested prior opening transaction"));
         assert!(w.appeal(0).is_none());

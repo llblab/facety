@@ -236,17 +236,11 @@ impl World {
         }
         // Role conflicts that would make this case unexecutable are refused here, while the case owns no custody, hold or
         // restriction, instead of stranding an activated case later. Multiple-role overlap remains OPEN (Q25-B1).
-        let mut roster: Vec<Id> = guarantors.to_vec();
-        roster.sort_unstable();
-        roster.dedup();
-        if roster.len() != guarantors.len() {
-            return Err(Reject("the challenged Self-ID's creation roster has duplicate roles"));
+        if !self.valid_guarantor_roster(accused, &guarantors) {
+            return Err(Reject("the challenged Self-ID has an invalid creation roster"));
         }
         if guarantors.contains(&accuser) {
             return Err(Reject("the opener cannot be a creation-time guarantor of the challenged Self-ID"));
-        }
-        if guarantors.iter().any(|&g| g as usize >= self.subjects.len()) {
-            return Err(Reject("the challenged Self-ID's creation roster names an unknown account"));
         }
         // D195: the disputed scope and its monetary liability are frozen here, at recording. The 24-hour pending period
         // still only delays activation; later Self-IDs cannot increase this case's stake, charges or financial exposure.
@@ -330,6 +324,13 @@ impl World {
         self.stats.self_id_openings_activated += 1;
     }
 
+    fn valid_self_id_case_rosters(&self, record: &SelfIdCaseRecord) -> bool {
+        self.valid_guarantor_roster(record.author, &record.author_guarantors)
+            && self.valid_guarantor_roster(record.accused, &record.source_guarantors)
+            && !record.source_guarantors.contains(&record.author)
+            && self.acts.get(record.target as usize).is_some_and(|act| act.subject == record.accused && *act.guarantors == record.source_guarantors)
+    }
+
     /// Preview the original upheld branch without supplying a verdict for execution.
     pub fn self_id_case_plan(&self, case: u32) -> Result<SelfIdEffectPlan, Reject> {
         self.self_id_case_plan_for(case, TrustedMerits::UpheldSupplied)
@@ -366,13 +367,10 @@ impl World {
         }
         let upheld = merits == TrustedMerits::UpheldSupplied;
         let affected = &record.affected;
-        let source_guarantors = record.source_guarantors.clone();
-        let mut distinct = source_guarantors.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
-        if distinct.len() != source_guarantors.len() || source_guarantors.iter().any(|&g| g as usize >= self.subjects.len() || g == accuser || g == accused) {
-            return Err(Reject("the original guarantor roster has an unusable role"));
+        if !self.valid_self_id_case_rosters(record) {
+            return Err(Reject("invalid Self-ID opening or creation roster"));
         }
+        let source_guarantors = record.source_guarantors.clone();
         // A completed key recovery moved receipts and liability to a successor under a separate OPEN contract (Q25-C1).
         let mut touched: Vec<Id> = Vec::with_capacity(2 * affected.len() + source_guarantors.len() + 1);
         touched.push(accused);
@@ -593,16 +591,14 @@ impl World {
         }
         for (id, record) in self.self_id_cases.iter().enumerate().filter_map(|(id, r)| r.as_ref().map(|r| (id as u32, r))) {
             if record.case != id
+                || self.case_opening(id).is_some()
                 || record.author as usize >= self.subjects.len()
                 || record.accused as usize >= self.subjects.len()
                 || record.author == record.accused
-                || record.target as usize >= self.acts.len()
-                || self.acts[record.target as usize].subject != record.accused
                 || record.recorded_at > self.now
                 || record.recorded_at.checked_add(MATURITY_HOURS) != Some(record.matures_at)
                 || record.author_xp_at_recording <= record.accused_xp_at_recording
-                || record.source_guarantors.iter().any(|&g| g as usize >= self.subjects.len() || g == record.accused)
-                || record.author_guarantors.iter().any(|&g| g as usize >= self.subjects.len())
+                || !self.valid_self_id_case_rosters(record)
             {
                 return Err(format!("Self-ID case {id} has invalid recording provenance"));
             }
@@ -666,6 +662,8 @@ impl World {
                         || held.accused != record.accused
                         || held.ladder.opened_at != record.matures_at
                         || held.ladder.len() != 1
+                        || held.ladder.positions()[0].who != record.author
+                        || held.ladder.positions()[0].xp != record.author_xp_at_recording
                         || held.backed[0] != record.reserved_stake
                         || effects.is_some()
                         || settlement.is_some()
