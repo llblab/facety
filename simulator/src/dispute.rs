@@ -502,7 +502,7 @@ impl World {
             reversed: false,
             identity_subjects: Vec::new(),
             source_acts: Vec::new(),
-            penalized_subjects: losers.clone(),
+            supplemental_penalties: Vec::new(),
         });
         let outcome = CaseOutcome {
             settled_at: self.now,
@@ -558,7 +558,8 @@ impl World {
         Ok(())
     }
 
-    /// Attribute a separately authorized role-specific penalty to its settled case, including the runner's optional inviter penalty.
+    /// One trusted supplemental duty per subject and settled identity case (the runner's inviter penalty).
+    /// The fraction is an effect, not an event identifier. This fixture cannot distinguish a second such duty.
     pub fn apply_case_xp_penalty(&mut self, case: u32, subject: Id, fraction: f64) -> Result<i32, Reject> {
         if !fraction.is_finite() || !(0.0..=1.0).contains(&fraction) {
             return Err(Reject("XP penalty fraction must be finite and between zero and one"));
@@ -570,9 +571,10 @@ impl World {
         if effects.reversed || subject as usize >= self.subjects.len() {
             return Err(Reject("no active case penalty target"));
         }
-        if !effects.penalized_subjects.contains(&subject) {
-            effects.penalized_subjects.push(subject);
+        if effects.supplemental_penalties.contains(&subject) {
+            return Err(Reject("supplemental penalty already applied to this subject in this case"));
         }
+        effects.supplemental_penalties.push(subject);
         Ok(self.penalize_xp_for_case(subject, fraction, case))
     }
 
@@ -588,7 +590,8 @@ impl World {
             return Err(Reject("case effects already reversed"));
         }
         // A completed key recovery moved XP under a separate contract. Do not silently redirect historical receipts or an inherited cap.
-        let mut affected = effects.penalized_subjects.clone();
+        let mut affected = self.case_outcome(case).expect("settled case has a verdict").losers.clone();
+        affected.extend(&effects.supplemental_penalties);
         affected.push(effects.accused);
         affected.extend(&effects.identity_subjects);
         for &act in &effects.source_acts {
@@ -765,12 +768,35 @@ impl World {
                 }
             }
         }
+        // Match every settled loss to one chronological adjustment in both directions. A single
+        // subject can appear once in each roster, even when the recorded cut rounded to zero.
+        let mut expected = HashMap::new();
+        for (case, effects) in self.case_effects.iter().enumerate().filter_map(|(i, e)| e.as_ref().map(|e| (i as u32, e))) {
+            let outcome = self.case_outcome(case).ok_or_else(|| format!("missing outcome for case {case}"))?;
+            for roster in [&outcome.losers, &effects.supplemental_penalties] {
+                for (i, &id) in roster.iter().enumerate() {
+                    if roster[..i].contains(&id) {
+                        return Err(format!("duplicate penalty duty for {id} in case {case}"));
+                    }
+                    *expected.entry((case, id)).or_insert(0u8) += 1;
+                }
+            }
+        }
         for (id, s) in self.subjects.iter().enumerate() {
             if s.own_maturities != maturities[id] {
                 return Err(format!("own maturity count of {id} differs from original credits"));
             }
             let mut flat_penalties = 0i64;
             for adjustment in &s.integrity_adjustments {
+                if let Some(case) = adjustment.case {
+                    if let Some(effects) = self.case_effects.get(case as usize).and_then(Option::as_ref) {
+                        let count = expected.entry((case, id as Id)).or_default();
+                        if *count == 0 || effects.reversed != adjustment.reversed {
+                            return Err(format!("case penalty history differs for {id} in case {case}"));
+                        }
+                        *count -= 1;
+                    }
+                }
                 match adjustment.kind {
                     IntegrityAdjustmentKind::Penalty { flat_cut, .. } if !adjustment.reversed => flat_penalties += i64::from(flat_cut),
                     IntegrityAdjustmentKind::InheritedCap(cap) if cap > COEF_ONE || adjustment.case.is_some() || adjustment.reversed => {
@@ -783,6 +809,9 @@ impl World {
             if (self.cfg.integrity && replay != s.coef) || (!self.cfg.integrity && flat_penalties != i64::from(s.penalized_xp)) {
                 return Err(format!("integrity history of {id} differs from cached state"));
             }
+        }
+        if expected.values().any(|&count| count != 0) {
+            return Err("case penalty history is missing an adjustment".into());
         }
         Ok(())
     }

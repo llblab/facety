@@ -505,7 +505,7 @@ impl World {
             reversed: false,
             identity_subjects: Vec::new(),
             source_acts: sources,
-            penalized_subjects: vec![loser],
+            supplemental_penalties: Vec::new(),
         });
         self.case_outcomes[case as usize] = Some(CaseOutcome {
             settled_at: self.now,
@@ -690,7 +690,7 @@ impl World {
                         || outcome.winner != settlement.merits.winner()
                         || outcome.forced_winner != Some(outcome.winner)
                         || outcome.losers != [settlement.merits.loser(record.author, record.accused)]
-                        || effects.penalized_subjects != outcome.losers
+                        || !effects.supplemental_penalties.is_empty()
                         || outcome.positions != 1
                     {
                         return Err(format!("Self-ID case {id} has an invalid settlement"));

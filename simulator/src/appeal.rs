@@ -222,7 +222,7 @@ impl World {
                 .case_outcome(prior_case)
                 .is_some_and(|o| o.position_history.iter().any(|p| p.who == affected) || o.net.iter().any(|&(id, delta)| id == affected && delta.atoms() < 0))
             || effects.identity_subjects.contains(&affected)
-            || effects.penalized_subjects.contains(&affected)
+            || effects.supplemental_penalties.contains(&affected)
             || effects.source_acts.iter().any(|&act| self.acts[act as usize].credit.as_ref().is_some_and(|c| c.recipients.contains(&affected)))
             || self.subjects[affected as usize].debt_tranches.iter().any(|d| d.case == prior_case);
         if !affected_by_case {
@@ -554,7 +554,8 @@ mod tests {
         let original = w.settle_case(case, None).unwrap();
         assert!(original.net.iter().any(|&(id, delta)| id == 3 && delta.atoms() < 0));
         assert!(w.debt(3).is_zero());
-        assert!(w.case_effects[case as usize].as_ref().unwrap().penalized_subjects.is_empty());
+        assert!(original.losers.is_empty());
+        assert!(w.case_effects[case as usize].as_ref().unwrap().supplemental_penalties.is_empty());
         assert!(!w.case_effects[case as usize].as_ref().unwrap().source_acts.is_empty());
         w.request_appeal(case, 3).unwrap();
         assert_eq!(w.case_outcome(case), Some(&original));

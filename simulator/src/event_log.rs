@@ -361,7 +361,15 @@ impl World {
                             CaseKind::Identity => "identity",
                             CaseKind::SelfIdTransaction => "self-id",
                         };
-                        (kind.to_string(), e.accused, e.winner, e.reversed, e.identity_subjects.clone(), e.source_acts.clone(), e.penalized_subjects.clone())
+                        (
+                            kind.to_string(),
+                            e.accused,
+                            e.winner,
+                            e.reversed,
+                            e.identity_subjects.clone(),
+                            e.source_acts.clone(),
+                            e.supplemental_penalties.clone(),
+                        )
                     })
                 })
                 .collect(),

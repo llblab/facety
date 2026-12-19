@@ -272,7 +272,8 @@ struct CaseEffects {
     reversed: bool,
     identity_subjects: Vec<Id>,
     source_acts: Vec<u32>,
-    penalized_subjects: Vec<Id>,
+    /// One trusted supplemental duty per subject. Ordinary losses live in CaseOutcome::losers.
+    supplemental_penalties: Vec<Id>,
 }
 
 /// Effects actually restored by a trusted, already authorized reversal; this is not appeal admission or adjudication.
@@ -3481,6 +3482,66 @@ mod tests {
         assert!(batch.held(challenger) && batch.held(accused));
         w.audit().unwrap();
         batch.audit().unwrap();
+    }
+
+    #[test]
+    fn supplemental_loss_is_once_per_subject_and_case_not_once_per_loser() {
+        let mut w = rich_world();
+        let (accused, opener, other) = xp_ladder(&w);
+        let first = w.begin_case(&[opener, accused]).unwrap();
+        let second = w.begin_case(&[opener, other]).unwrap();
+        w.tick(w.case_deadline(first).unwrap());
+        w.settle_case(first, Some(Side::Accused)).unwrap();
+        w.settle_case(second, Some(Side::Accused)).unwrap();
+        assert_eq!(w.coefficient(opener), COEF_ONE / 4);
+        // Both ordinary losses are distinct from the explicitly supplied additional duty.
+        w.apply_case_xp_penalty(first, opener, 0.5).unwrap();
+        assert_eq!(w.coefficient(opener), COEF_ONE / 8);
+        let before = w.snapshot();
+        for fraction in [0.5, 0.25] {
+            assert!(w.apply_case_xp_penalty(first, opener, fraction).is_err());
+            assert_eq!(w.snapshot(), before, "neither replay nor repricing is a new duty");
+        }
+        w.apply_case_xp_penalty(first, other, 0.5).unwrap();
+        w.apply_case_xp_penalty(second, opener, 0.5).unwrap();
+        assert_eq!(w.coefficient(opener), COEF_ONE / 16);
+        assert_eq!(w.coefficient(other), COEF_ONE / 2);
+        assert!(w.request_appeal(first, other).is_ok(), "a supplemental penalty alone establishes an effect");
+        w.audit().unwrap();
+        let mut duplicate = w.clone();
+        duplicate.penalize_xp_for_case(opener, 0.5, first);
+        assert!(duplicate.audit().unwrap_err().contains("case penalty history"));
+        for missing in [opener, other] {
+            let mut lost = w.clone();
+            lost.case_effects[first as usize].as_mut().unwrap().supplemental_penalties.retain(|&id| id != missing);
+            assert!(lost.audit().unwrap_err().contains("case penalty history"));
+        }
+        assert_eq!(w.restore_case_effects(first).unwrap().penalty_events, 3);
+        assert_eq!((w.coefficient(opener), w.coefficient(other)), (COEF_ONE / 4, COEF_ONE));
+        let reversed = w.snapshot();
+        for case in [first, second] {
+            assert!(w.apply_case_xp_penalty(case, opener, 0.5).is_err());
+            assert_eq!(w.snapshot(), reversed);
+        }
+        assert_eq!(w.restore_case_effects(second).unwrap().penalty_events, 2);
+        assert_eq!(w.coefficient(opener), COEF_ONE);
+        w.audit().unwrap();
+    }
+
+    #[test]
+    fn supplemental_loss_replay_cannot_turn_a_zero_flat_cut_into_a_later_charge() {
+        let mut w = rich_world();
+        w.cfg.integrity = false;
+        let (accused, opener, other) = xp_ladder(&w);
+        let case = w.begin_case(&[opener, accused]).unwrap();
+        w.tick(w.case_deadline(case).unwrap());
+        w.settle_case(case, Some(Side::Accused)).unwrap();
+        assert_eq!(w.apply_case_xp_penalty(case, other, 0.000001), Ok(0));
+        let before = w.snapshot();
+        assert!(w.apply_case_xp_penalty(case, other, 0.5).is_err());
+        assert_eq!(w.snapshot(), before);
+        assert_eq!(w.restore_case_effects(case).unwrap().penalty_events, 2);
+        w.audit().unwrap();
     }
 
     #[test]
