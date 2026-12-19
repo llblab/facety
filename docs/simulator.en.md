@@ -48,7 +48,7 @@ Observation sensitivity flags: `--repeat-correlation P` and `--persistent-errors
 
 ## Appeal fixture contract
 
-**Legacy procedure, not the current [appeal rule](facety.protocol.en.md#appeal).** The fixture below permits a different participant or the collective Council to file and sends appeals directly to a Council round. It does not enforce personal filing by the prior accused. It does not implement a funded ordinary appeal ladder, a challenge to a closed appeal's opening or the new opening-specific integrity consequences. Its restoration tests verify individual effects, not recursive settlement.
+**Legacy procedure, not the current [appeal rule](facety.protocol.en.md#appeal).** The fixture below permits a different participant or the collective Council to file and sends appeals directly to a Council round. It still requires a participant to outrank the prior accuser, rather than admitting only the prior accused without that comparison. It does not implement a funded ordinary appeal ladder, a challenge to a closed appeal's opening or the new opening-specific integrity consequences. Its restoration tests verify individual effects, not recursive settlement.
 
 The public types are exported from `world`. `request_appeal(prior_case, affected)` accepts only a settled case and an account with a recorded affected role, receipt or debt; invalid status and lost keys do not by themselves bar requesting reconsideration. A request starts no clock and supplies no verdict or restored assets.
 

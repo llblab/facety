@@ -24,6 +24,8 @@ For subsequent decisions, record the ID, date, status, one-line paraphrase, what
 
 **D208 — [OWNER SELECTED], 2026-12-20.** Restrict [appeal filing](facety.protocol.en.md#appeal) to the accused in the case under review. This replaces third-party and collective Council filing, not requests for review, later ladder entry or ordinary Council intervention. No XP or account-access exception or compensation rule was selected. See [appeal access](../DECISIONS_NEEDED.md#q25-c-admitted-appeal-and-exact-restoration).
 
+**D209 — [OWNER SELECTED], 2026-12-20.** Remove the XP comparison with the prior accuser only for [personal appeal filing](facety.protocol.en.md#appeal). The appellant's recorded XP sets the threshold for the first ordinary defender. Later entries retain the ordinary rules. Personal standing and the doubled stake remain required; [account access](../DECISIONS_NEEDED.md#q25-c-admitted-appeal-and-exact-restoration) remains open.
+
 ## Research and development decisions
 
 These decisions govern how the proposal is investigated and maintained. They add no conditions to Self-ID, admission, monetary rights or Council authority.

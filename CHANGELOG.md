@@ -6,6 +6,7 @@ Decisions and dates live in the [decision log](docs/decisions.en.md#decision-log
 
 ## Unreleased
 
+- D209: personal appeal filing no longer requires higher XP than the prior accuser. Later ordinary positions still require strictly increasing XP. The legacy simulator fixture retains its old admission check.
 - D208: only the accused in the closed case can file its appeal. Requests, later participation and Council intervention are distinct. The legacy fixture still allows third-party and collective filings.
 - D207: a participant's appeal starts at twice the challenged case's first stake, including on further appeal. Compensation and forfeiture allocation remain open. Protocol and guide only; the legacy simulator fixture does not price appeals.
 - D206: appeals now use the ordinary dispute ladder and can themselves be challenged after closure. Council review is no longer automatic. The appellant risks the stake, not integrity for losing; a wrongful opening puts its author and responsible historical guarantors' integrity at risk. The simulator still uses the legacy direct Council fixture.
