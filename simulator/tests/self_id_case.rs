@@ -1,5 +1,5 @@
 //! The trusted independent Self-ID transaction fixture (the Q25-A1 authorization). Admission, historical-duty
-//! qualification and the upheld merits are supplied externally. These are deterministic software checks of the
+//! qualification and both merits outcomes are supplied externally. These are deterministic software checks of the
 //! declared isolated subset, not production admission, human validation or general transaction settlement.
 use facety_sim::amount::Amount;
 use facety_sim::world::{
@@ -455,7 +455,7 @@ fn typed_targets_and_aliases_refuse_before_allocating() {
 }
 
 #[test]
-fn missing_premises_and_unupheld_merits_refuse() {
+fn missing_premises_refuse_before_allocation() {
     let (mut w, target) = prepared();
     let before = (projection(&w), ledger(&w));
     let missing = TrustedAdmissionPremises { admission: TrustedPremise::Missing, historical_duty: TrustedPremise::Supplied };
@@ -464,12 +464,81 @@ fn missing_premises_and_unupheld_merits_refuse() {
     assert!(w.record_self_id_case_fixture(ACCUSER, TransactionTarget::SelfId(target), partial).is_err());
     assert_eq!((projection(&w), ledger(&w)), before);
     assert_eq!(w.self_id_cases(), 0);
+    w.audit().unwrap();
+}
+
+#[test]
+fn dismissed_challenge_burns_only_the_reserved_stake_and_releases_the_suspended_suffix_once() {
+    use facety_sim::chekharda::Side;
+    let (mut w, target) = prepared();
+    let pending = w.create_self_id(ACCUSED).unwrap();
+    let case = record(&mut w, target);
+    let stake = Amount::coins(2);
+    assert_eq!(w.spendable(ACCUSER), Amount::ZERO);
+    activate(&mut w, case);
+    assert!(w.maturity_hold(pending).is_some());
+    let cutoff = w.case_deadline(case).unwrap();
+    w.tick(cutoff);
+    let before = w.burned();
+    let units = w.responsibility_units(ACCUSED);
+    let merits = TrustedMerits::NotUpheldSupplied;
+    let plan = w.self_id_case_plan_for(case, merits).unwrap();
+    assert_eq!((plan.frozen.n, plan.stake_burned, plan.accused_charge), (2, stake, Amount::ZERO));
+    assert!(plan.affected.is_empty());
+    let result = w.settle_self_id_case_fixture(case, merits).unwrap();
+    assert_eq!((result.merits, result.stake_burned, result.frozen), (merits, stake, plan.frozen));
+    assert_eq!((w.burned() - before, w.stats.self_id_stake_burned, w.stats.stake_burned), (stake, stake, Amount::ZERO));
+    assert_eq!(w.liquid(ACCUSER), Amount::ZERO);
+    assert_eq!((w.coefficient(ACCUSER), w.coefficient(ACCUSED)), (COEF_ONE / 2, COEF_ONE));
+    assert_eq!((w.liquid(ACCUSED), w.unspent_rights(ACCUSED)), (Amount::ZERO, 2));
+    assert_eq!(w.responsibility_units(ACCUSED), units + 1);
+    assert_eq!(w.stats.maturities_released, 1);
+    assert!(!w.held(ACCUSER) && !w.held(ACCUSED));
+    assert_eq!(w.self_id_case(case).unwrap().affected, [target, pending]);
+    assert!(result.affected.is_empty() && result.revoked_receipts.is_empty() && result.invalidated.is_empty());
+    assert_eq!(result.source_guarantors, ROSTER);
+    assert!(result.charged_guarantors.is_empty());
+    for g in ROSTER {
+        assert_eq!((w.spendable(g), w.debt(g), w.coefficient(g)), (Amount::ONE, Amount::ZERO, COEF_ONE));
+    }
+    for act in [target, pending] {
+        let receipt = w.transaction_provenance(TransactionTarget::SelfId(act)).unwrap().xp_receipt.unwrap();
+        assert!(!receipt.revoked);
+        assert_eq!(receipt.credited_at, if act == target { DAY } else { cutoff });
+    }
+    let outcome = w.case_outcome(case).unwrap();
+    assert_eq!((outcome.winner, outcome.forced_winner), (Side::Accused, Some(Side::Accused)));
+    assert_eq!(outcome.losers, [ACCUSER]);
+    assert!(outcome.debts.is_empty());
+    w.audit().unwrap();
+
+    let after = (projection(&w), ledger(&w), w.stats.self_id_settled);
+    assert_eq!(w.settle_self_id_case_fixture(case, merits).unwrap(), result);
+    assert!(w.settle_self_id_case_fixture(case, TrustedMerits::UpheldSupplied).is_err());
+    assert_eq!((projection(&w), ledger(&w), w.stats.self_id_settled), after);
+    w.penalize_xp(ACCUSER, 0.5);
+    let restored = w.restore_self_id_case_effects(case).unwrap();
+    assert_eq!((restored.penalty_events, restored.responsibility_units), (1, 0));
+    assert_eq!(w.coefficient(ACCUSER), COEF_ONE / 2, "the later loss remains");
+    assert_eq!(w.burned(), before + stake);
+    assert!(w.restore_self_id_case_effects(case).is_err());
+    assert!(w.settle_self_id_case_fixture(case, merits).unwrap().reversed);
+    w.audit().unwrap();
+}
+
+#[test]
+fn dismissal_preserves_an_independent_reservation_and_hold() {
+    let (mut w, target) = prepared();
+    w.cfg.base_stake = Some(1);
+    let other = w.begin_case(&[ACCUSER, 2]).unwrap();
     let case = record(&mut w, target);
     activate(&mut w, case);
     w.tick(w.case_deadline(case).unwrap());
-    let before = (projection(&w), ledger(&w));
-    assert!(w.settle_self_id_case_fixture(case, TrustedMerits::NotUpheldSupplied).is_err());
-    assert_eq!((projection(&w), ledger(&w)), before);
+    w.settle_self_id_case_fixture(case, TrustedMerits::NotUpheldSupplied).unwrap();
+    assert!(w.held(ACCUSER) && !w.held(ACCUSED));
+    assert_eq!((w.liquid(ACCUSER), w.spendable(ACCUSER)), (Amount::ONE, Amount::ZERO));
+    w.settle_case(other, Some(facety_sim::chekharda::Side::Accused)).unwrap();
+    assert!(!w.held(ACCUSER));
     w.audit().unwrap();
 }
 
@@ -609,8 +678,10 @@ fn settlement_before_the_cutoff_refuses_atomically() {
     let at = activate(&mut w, case);
     w.tick(at + 1);
     let before = (projection(&w), ledger(&w));
-    assert!(w.settle_self_id_case_fixture(case, TrustedMerits::UpheldSupplied).is_err());
-    assert_eq!((projection(&w), ledger(&w)), before);
+    for merits in [TrustedMerits::UpheldSupplied, TrustedMerits::NotUpheldSupplied] {
+        assert!(w.settle_self_id_case_fixture(case, merits).is_err());
+        assert_eq!((projection(&w), ledger(&w)), before);
+    }
     w.audit().unwrap();
 }
 
@@ -639,7 +710,7 @@ fn the_fixture_policy_identifiers_name_the_implemented_semantics() {
     // The contract page names these exact strings; a silent rename would otherwise let documentation drift from code.
     assert_eq!(
         facety_sim::world::SELF_ID_CASE_POLICY,
-        "trusted-core-only/typed-self-id-target/filing-frozen-n/liquid-reserved-at-filing/prior-correction-exclusion/v6"
+        "trusted-core-only/typed-self-id-target/filing-frozen-n/liquid-reserved-at-filing/prior-correction-exclusion/both-merits/v7"
     );
     let (w, target) = prepared();
     let mut w = w;

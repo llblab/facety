@@ -8,7 +8,7 @@
 //!
 //! Recording fixes the disputed scope and the money: the inclusive suffix of the accused's personal chain that existed
 //! then, the frozen `N`, the accuser's stake and every charge. Self-IDs recorded afterwards are outside this case, so the
-//! pendency can delay activation but never raise this case's exposure. Settlement collects the accused's actual backing
+//! pendency can delay activation but never raise this case's exposure. An upheld challenge collects the accused's actual backing
 //! through the selected soft-backing custody (D166) and pays the first accuser from it; the uncollected remainder is this
 //! case's FIFO debt, never an invented payment or burn. Each original creation-time guarantor owes its own frozen `N`,
 //! burned from its independent backing with its own shortfall as its own debt. The isolated D192 witness is the special
@@ -20,7 +20,8 @@ use crate::chekharda::stake;
 /// the endpoint and `N` at recording (D195, superseding D190's activation time for this case kind) and executes any frozen
 /// `N` through the model's existing soft-backing collection rather than a case-local collection scope. Version 5 reserves
 /// the frozen-`N` first stake exclusively at recording (D199) and activates on that reservation without a funding check.
-pub const SELF_ID_CASE_POLICY: &str = "trusted-core-only/typed-self-id-target/filing-frozen-n/liquid-reserved-at-filing/prior-correction-exclusion/v6";
+pub const SELF_ID_CASE_POLICY: &str =
+    "trusted-core-only/typed-self-id-target/filing-frozen-n/liquid-reserved-at-filing/prior-correction-exclusion/both-merits/v7";
 
 /// A premise the caller must supply explicitly. `Missing` is refused before any record allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,11 +37,27 @@ pub struct TrustedAdmissionPremises {
     pub historical_duty: TrustedPremise,
 }
 
-/// An externally decided merits outcome. Only the upheld form is executable in this fixture.
+/// An externally decided merits outcome, not a way to infer a verdict from the ladder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrustedMerits {
     UpheldSupplied,
     NotUpheldSupplied,
+}
+
+impl TrustedMerits {
+    fn winner(self) -> Side {
+        match self {
+            Self::UpheldSupplied => Side::Accuser,
+            Self::NotUpheldSupplied => Side::Accused,
+        }
+    }
+
+    fn loser(self, accuser: Id, accused: Id) -> Id {
+        match self {
+            Self::UpheldSupplied => accused,
+            Self::NotUpheldSupplied => accuser,
+        }
+    }
 }
 
 /// The inclusive chain count frozen at filing (D189/D195): 1-based personal positions.
@@ -99,9 +116,11 @@ impl SelfIdCaseRecord {
     }
 }
 
-/// The completed isolated D192 settlement, retained as this case's journal.
+/// Completed settlement. The coefficients refer to the losing party, before any release-time credits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelfIdSettlement {
+    pub merits: TrustedMerits,
+    pub stake_burned: Amount,
     pub case: u32,
     pub target: u32,
     pub accuser: Id,
@@ -109,7 +128,7 @@ pub struct SelfIdSettlement {
     pub frozen: FrozenCount,
     /// The challenged act's creation-time roster.
     pub source_guarantors: Vec<Id>,
-    /// Original guarantors actually charged; equal to the roster inside this isolated subset.
+    /// Original guarantors actually charged; empty when the challenge fails.
     pub charged_guarantors: Vec<Id>,
     pub accused_charge: Amount,
     pub accused_collected: Amount,
@@ -147,21 +166,23 @@ pub struct SelfIdRevokedReceipt {
 /// A refusal here is a capability or OPEN-contract boundary, never a verdict, expiry, acquittal or zero-valued settlement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelfIdEffectPlan {
+    pub merits: TrustedMerits,
+    pub stake_burned: Amount,
     pub case: u32,
     pub target: u32,
     pub accuser: Id,
     pub accused: Id,
     pub frozen: FrozenCount,
-    /// The frozen affected suffix (positions `violating`..=`endpoint`), oldest first.
+    /// Acts to cut, oldest first. The filing record retains the full scope even when no cut is due.
     pub affected: Vec<u32>,
-    /// Frozen nominal charge of the accused (`N`).
+    /// Charge of the accused (`N` if upheld, otherwise zero).
     pub accused_charge: Amount,
     /// Value this case may collect now: spendable liquid and mature unspent own rights.
     pub accused_collectible: Amount,
     /// `accused_charge - accused_collectible`, recorded as this case's FIFO debt.
     pub accused_unpaid: Amount,
     pub source_guarantors: Vec<Id>,
-    /// Frozen nominal charge of each original creation-time guarantor (`N` each).
+    /// Charge of each original guarantor (`N` if upheld, otherwise zero).
     pub guarantor_charge_each: Amount,
     pub coefficient_before: u32,
 }
@@ -309,12 +330,14 @@ impl World {
         self.stats.self_id_openings_activated += 1;
     }
 
-    /// Read-only effect plan of one activated case. `Ok` means the case settles now; `Err` names why it does not, and is a
-    /// capability or OPEN-contract boundary, never a verdict, expiry, acquittal or completed settlement.
-    ///
+    /// Preview the original upheld branch without supplying a verdict for execution.
+    pub fn self_id_case_plan(&self, case: u32) -> Result<SelfIdEffectPlan, Reject> {
+        self.self_id_case_plan_for(case, TrustedMerits::UpheldSupplied)
+    }
+
     /// Asset state is a plan input, not an admissibility test: a consumed, burned, transferred or otherwise unavailable
     /// affected right lowers actual collection and raises this case's debt instead of stranding an activated case.
-    pub fn self_id_case_plan(&self, case: u32) -> Result<SelfIdEffectPlan, Reject> {
+    pub fn self_id_case_plan_for(&self, case: u32, merits: TrustedMerits) -> Result<SelfIdEffectPlan, Reject> {
         self.require_self_id_fixture_settings()?;
         let record = self.self_id_case(case).ok_or(Reject("no such Self-ID transaction case"))?;
         if record.stage != SelfIdCaseStage::Activated {
@@ -341,7 +364,8 @@ impl World {
         {
             return Err(Reject("the frozen chain count does not match the accused's recorded chain"));
         }
-        let affected = record.affected.clone();
+        let upheld = merits == TrustedMerits::UpheldSupplied;
+        let affected = &record.affected;
         let source_guarantors = record.source_guarantors.clone();
         let mut distinct = source_guarantors.clone();
         distinct.sort_unstable();
@@ -357,51 +381,70 @@ impl World {
         let mut touched: Vec<Id> = Vec::with_capacity(2 * affected.len() + source_guarantors.len() + 1);
         touched.push(accused);
         touched.extend(source_guarantors.iter().copied());
-        for &act in &affected {
+        for &act in affected {
             if let Some(credit) = self.acts[act as usize].credit.as_ref() {
                 touched.extend(credit.recipients.iter().copied());
             }
         }
-        if touched.iter().copied().any(recovered) {
+        if touched.iter().copied().any(recovered) || (!upheld && recovered(accuser)) {
             return Err(Reject("a completed key recovery interacts with this case"));
         }
         // Collection uses the existing selected soft-backing custody (D166): spendable liquid, then mature own
         // rights, and the remainder as this case's FIFO debt. No case-local asset priority is introduced.
-        let charge = Amount::coins(u64::from(frozen.n));
-        let afford = self.spendable(accused) + Amount::coins(self.eligible_emissions(accused, MATURITY_HOURS).len() as u64);
-        let collectible = charge.min(afford);
+        let (charge, collectible, stake_burned) = if upheld {
+            let charge = record.reserved_stake;
+            let afford = self.spendable(accused) + Amount::coins(self.eligible_emissions(accused, MATURITY_HOURS).len() as u64);
+            (charge, charge.min(afford), Amount::ZERO)
+        } else {
+            // The sole position has no ordinary defender above it. Burn its fully reserved backing, not the target.
+            (Amount::ZERO, Amount::ZERO, record.reserved_stake)
+        };
         Ok(SelfIdEffectPlan {
+            merits,
+            stake_burned,
             case,
             target,
             accuser,
             accused,
             frozen,
-            affected,
+            affected: if upheld { affected.clone() } else { Vec::new() },
             accused_charge: charge,
             accused_collectible: collectible,
             accused_unpaid: charge.checked_sub(collectible).unwrap_or(Amount::ZERO),
             source_guarantors,
             guarantor_charge_each: charge,
-            coefficient_before: self.subjects[accused as usize].coef,
+            coefficient_before: self.coefficient(merits.loser(accuser, accused)),
         })
     }
 
-    /// Execute the plan in one World-owned effect path. A repeated call with the upheld premise returns the retained
-    /// journal without a second payment, burn, penalty or receipt removal; a non-upheld premise refuses even on replay.
+    /// Only an identical merits replay can return the journal. Reversal uses a separate authority path.
     pub fn settle_self_id_case_fixture(&mut self, case: u32, merits: TrustedMerits) -> Result<SelfIdSettlement, Reject> {
-        if merits != TrustedMerits::UpheldSupplied {
-            return Err(Reject("only an upheld supplied merits result is executable in this fixture"));
+        if let Some(settled) = self.self_id_settlement(case) {
+            if settled.merits != merits {
+                return Err(Reject("conflicting merits for a settled Self-ID case"));
+            }
+            return Ok(settled.clone());
         }
-        let record = self.self_id_case(case).ok_or(Reject("no such Self-ID transaction case"))?.clone();
-        if record.stage == SelfIdCaseStage::Final {
-            return self.self_id_settlement(case).cloned().ok_or(Reject("the final Self-ID case has no settlement journal"));
-        }
-        let plan = self.self_id_case_plan(case)?;
+        let plan = self.self_id_case_plan_for(case, merits)?;
+        let loser = merits.loser(plan.accuser, plan.accused);
+        let winner = merits.winner();
         let held = self.cases[case as usize].take().expect("the plan found an active Self-ID case");
         // 1. Collect the accused's actual backing for the first accuser before the source cut, using the selected
         //    soft-backing custody; anything uncollected becomes this case's debt inside `charge`.
-        let collected = self.charge(plan.accused, plan.accused_charge, case);
-        self.subjects[plan.accuser as usize].liquid += collected;
+        let mut net = Vec::new();
+        let (collected, charged_guarantors) = match merits {
+            TrustedMerits::UpheldSupplied => {
+                let paid = self.charge(plan.accused, plan.accused_charge, case);
+                self.subjects[plan.accuser as usize].liquid += paid;
+                (paid, plan.source_guarantors.clone())
+            }
+            TrustedMerits::NotUpheldSupplied => {
+                self.subjects[plan.accuser as usize].liquid -= plan.stake_burned;
+                self.destroy_liquid(plan.stake_burned);
+                net.push((plan.accuser, SignedAmount::negative(plan.stake_burned).expect("reserved stake fits signed accounting")));
+                (Amount::ZERO, Vec::new())
+            }
+        };
         // 2. Cut only the affected scope's actual receipts, keyed to this case; history outside it is untouched.
         let mut receipts = Vec::with_capacity(plan.affected.len());
         for &act in &plan.affected {
@@ -423,14 +466,13 @@ impl World {
                 invalidated.push(act);
             }
         }
-        // 3. Apply the selected losing-author coefficient consequence under the declared arithmetic. The journal records the
+        // 3. Apply the selected losing-party coefficient consequence under the declared arithmetic. The journal records the
         //    coefficient immediately after this case's own penalty; later release credits repair integrity on their own terms.
-        self.penalize_xp_for_case(plan.accused, 0.5, case);
-        let coefficient_after = self.subjects[plan.accused as usize].coef;
+        self.penalize_xp_for_case(loser, 0.5, case);
+        let coefficient_after = self.coefficient(loser);
         // 4. Charge each original creation-time guarantor its frozen share and burn the actual collection.
         let mut guarantor_burned = Amount::ZERO;
         let mut debts = Vec::new();
-        let mut net = Vec::with_capacity(plan.source_guarantors.len() + 2);
         let unpaid_accused = plan.accused_charge.checked_sub(collected).unwrap_or(Amount::ZERO);
         if !unpaid_accused.is_zero() {
             debts.push((plan.accused, unpaid_accused));
@@ -439,7 +481,7 @@ impl World {
             net.push((plan.accused, SignedAmount::negative(collected).expect("collected value fits signed accounting")));
             net.push((plan.accuser, SignedAmount::from_amount(collected).expect("collected value fits signed accounting")));
         }
-        for &g in &plan.source_guarantors {
+        for &g in &charged_guarantors {
             let paid = self.charge(g, plan.guarantor_charge_each, case);
             self.destroy_liquid(paid);
             guarantor_burned += paid;
@@ -459,29 +501,31 @@ impl World {
         self.case_effects[case as usize] = Some(CaseEffects {
             kind: CaseKind::SelfIdTransaction,
             accused: plan.accused,
-            winner: Side::Accuser,
+            winner,
             reversed: false,
             identity_subjects: Vec::new(),
             source_acts: sources,
-            penalized_subjects: vec![plan.accused],
+            penalized_subjects: vec![loser],
         });
         self.case_outcomes[case as usize] = Some(CaseOutcome {
             settled_at: self.now,
-            forced_winner: Some(Side::Accuser),
-            winner: Side::Accuser,
+            forced_winner: Some(winner),
+            winner,
             accuser: plan.accuser,
             accused: plan.accused,
             positions: held.ladder.len(),
             position_history: held.ladder.positions().to_vec(),
             holds,
-            losers: vec![plan.accused],
+            losers: vec![loser],
             net,
             debts,
             council_rounds: Vec::new(),
             council_electorates: Vec::new(),
         });
-        let guarantor_charge = Amount::coins(u64::from(plan.frozen.n).saturating_mul(plan.source_guarantors.len() as u64));
+        let guarantor_charge = Amount::coins(u64::from(plan.frozen.n) * charged_guarantors.len() as u64);
         let settlement = SelfIdSettlement {
+            merits,
+            stake_burned: plan.stake_burned,
             case,
             target: plan.target,
             accuser: plan.accuser,
@@ -489,8 +533,8 @@ impl World {
             frozen: plan.frozen,
             affected: plan.affected,
             invalidated,
-            source_guarantors: plan.source_guarantors.clone(),
-            charged_guarantors: plan.source_guarantors,
+            source_guarantors: plan.source_guarantors,
+            charged_guarantors,
             accused_charge: plan.accused_charge,
             accused_collected: collected,
             accuser_award: collected,
@@ -509,6 +553,7 @@ impl World {
         let record = self.self_id_cases[case as usize].as_mut().expect("recorded Self-ID case");
         record.stage = SelfIdCaseStage::Final;
         self.stats.self_id_settled += 1;
+        self.stats.self_id_stake_burned += settlement.stake_burned;
         self.stats.self_id_awarded += settlement.accuser_award;
         self.stats.self_id_unpaid += settlement.unpaid_accused;
         self.stats.self_id_guarantor_burned += settlement.guarantor_burned;
@@ -529,6 +574,16 @@ impl World {
         let settlement = self.self_id_settlements[case as usize].as_mut().expect("settled Self-ID case journal");
         settlement.reversed = true;
         Ok(restored)
+    }
+
+    /// A dismissal decides the target, but does not correct the other acts counted for stake sizing.
+    pub(super) fn case_controls_correction(&self, record: &SelfIdCaseRecord, act: u32) -> bool {
+        if record.stage == SelfIdCaseStage::Cancelled {
+            return false;
+        }
+        record.target == act
+            || (record.affected.binary_search(&act).is_ok()
+                && !self.self_id_settlement(record.case).is_some_and(|s| s.merits == TrustedMerits::NotUpheldSupplied))
     }
 
     /// Structural audit of the fixture's provenance, money and lifecycle. It checks the subset's declared invariants,
@@ -572,7 +627,7 @@ impl World {
             if record.affected.windows(2).any(|w| w[0] >= w[1])
                 || record.affected.iter().any(|a| suffix.binary_search(a).is_err())
                 || suffix.iter().any(|a| match (record.affected.binary_search(a).is_ok(), self.corrections.get(a)) {
-                    (true, Some(_)) => record.stage != SelfIdCaseStage::Cancelled,
+                    (true, Some(c)) => self.case_controls_correction(record, *a) || c.recorded_at < record.recorded_at,
                     (false, correction) => correction.is_none_or(|c| c.recorded_at > record.recorded_at),
                     _ => false,
                 })
@@ -632,25 +687,41 @@ impl World {
                         || effects.accused != record.accused
                         || outcome.accused != record.accused
                         || outcome.accuser != record.author
-                        || outcome.winner != Side::Accuser
-                        || outcome.forced_winner != Some(Side::Accuser)
+                        || outcome.winner != settlement.merits.winner()
+                        || outcome.forced_winner != Some(outcome.winner)
+                        || outcome.losers != [settlement.merits.loser(record.author, record.accused)]
+                        || effects.penalized_subjects != outcome.losers
                         || outcome.positions != 1
                     {
                         return Err(format!("Self-ID case {id} has an invalid settlement"));
                     }
-                    let charge = Amount::coins(u64::from(frozen.n));
+                    let upheld = outcome.winner == Side::Accuser;
+                    let charge = if upheld { record.reserved_stake } else { Amount::ZERO };
+                    let burn = if upheld { Amount::ZERO } else { record.reserved_stake };
+                    if !upheld
+                        && (!outcome.debts.is_empty()
+                            || outcome.net != [(record.author, SignedAmount::negative(burn).expect("reserved stake fits signed accounting"))]
+                            || !settlement.invalidated.is_empty()
+                            || !settlement.revoked_receipts.is_empty())
+                    {
+                        return Err(format!("dismissed Self-ID case {id} has invalid effects"));
+                    }
                     if settlement.case != id
+                        || settlement.accuser != record.author
+                        || settlement.accused != record.accused
+                        || settlement.source_guarantors != record.source_guarantors
+                        || settlement.stake_burned != burn
                         || settlement.target != record.target
                         || settlement.frozen != frozen
-                        || settlement.affected != record.affected
+                        || settlement.affected != if upheld { record.affected.as_slice() } else { &[] }
                         || effects.source_acts != settlement.revoked_receipts.iter().map(|r| r.act).collect::<Vec<u32>>()
                         || settlement.accused_charge != charge
                         || settlement.accuser_award != settlement.accused_collected
                         || settlement.accused_collected > settlement.accused_charge
                         || settlement.unpaid_accused != charge.checked_sub(settlement.accused_collected).unwrap_or(Amount::ZERO)
                         || !settlement.source_burned.is_zero()
-                        || settlement.charged_guarantors != settlement.source_guarantors
-                        || settlement.guarantor_charge != Amount::coins(u64::from(frozen.n).saturating_mul(settlement.source_guarantors.len() as u64))
+                        || settlement.charged_guarantors != if upheld { record.source_guarantors.as_slice() } else { &[] }
+                        || settlement.guarantor_charge != Amount::coins(u64::from(frozen.n) * settlement.charged_guarantors.len() as u64)
                         || settlement.guarantor_burned > settlement.guarantor_charge
                         || settlement.invalidated_burned
                             != Amount::coins(
@@ -692,10 +763,15 @@ impl World {
         {
             return Err("Self-ID case records differ from lifecycle counters".into());
         }
+        let stake_burned: Amount = self.self_id_settlements.iter().flatten().map(|s| s.stake_burned).sum();
         let awarded: Amount = self.self_id_settlements.iter().flatten().map(|s| s.accuser_award).sum();
         let guarantor_burned: Amount = self.self_id_settlements.iter().flatten().map(|s| s.guarantor_burned).sum();
         let unpaid: Amount = self.self_id_settlements.iter().flatten().map(|s| s.unpaid_accused).sum();
-        if awarded != self.stats.self_id_awarded || guarantor_burned != self.stats.self_id_guarantor_burned || unpaid != self.stats.self_id_unpaid {
+        if stake_burned != self.stats.self_id_stake_burned
+            || awarded != self.stats.self_id_awarded
+            || guarantor_burned != self.stats.self_id_guarantor_burned
+            || unpaid != self.stats.self_id_unpaid
+        {
             return Err("Self-ID settlement journals differ from the monetary counters".into());
         }
         Ok(())

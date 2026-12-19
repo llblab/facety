@@ -229,6 +229,13 @@ fn a_prior_filing_controls_its_frozen_scope_and_cancellation_does_not_keep_prior
     activated.tick(activated.now() + DAY);
     reject_unchanged(&mut activated, cmd, "an earlier external proceeding controls this Self-ID or its backing");
     activated.tick(activated.case_deadline(earlier).unwrap());
+    let mut dismissed = activated.clone();
+    dismissed.settle_self_id_case_fixture(earlier, TrustedMerits::NotUpheldSupplied).unwrap();
+    reject_unchanged(&mut dismissed, input(0, a, 1), "an earlier external proceeding controls this Self-ID or its backing");
+    dismissed.correct_own_self_id(cmd).unwrap();
+    assert_eq!(dismissed.self_id_case(earlier).unwrap().frozen.unwrap().n, frozen_n);
+    dismissed.audit().unwrap();
+
     let settled = activated.settle_self_id_case_fixture(earlier, TrustedMerits::UpheldSupplied).unwrap();
     assert_eq!(settled.frozen.n, frozen_n);
     reject_unchanged(&mut activated, cmd, "an earlier external proceeding controls this Self-ID or its backing");

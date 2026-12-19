@@ -124,8 +124,7 @@ impl World {
         // An accused account's rights cannot be disposed during its freeze. Pending identity cases can already
         // claim the chain. A specific earlier Self-ID case keeps its frozen scope and any executed remedy.
         let identity_pending = self.case_openings.iter().flatten().any(|r| r.accused == author && r.stage == OpeningStage::Pending);
-        let external_priority =
-            self.self_id_cases.iter().flatten().any(|r| r.stage != SelfIdCaseStage::Cancelled && (r.target == act || r.affected.binary_search(&act).is_ok()));
+        let external_priority = self.self_id_cases.iter().flatten().any(|r| self.case_controls_correction(r, act));
         if self.frozen[author as usize] != 0 || identity_pending || external_priority {
             return Err(Reject("an earlier external proceeding controls this Self-ID or its backing"));
         }

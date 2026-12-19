@@ -14,7 +14,7 @@ What canonical record and authorized procedure admit a specific existence, dupli
 
 #### Q25-A1: first Self-ID fixture trust boundary
 
-D193 authorized explicit trusted premises for admission, historical duty and upheld merits, not a production procedure. See the [implemented fixture](docs/simulator.en.md#self-id-transaction-fixture) and the [original authorization and bounded alternatives](https://github.com/llblab/facety/blob/8a9d0f52739b03c35a4b769a628d46edeefa70e0/DECISIONS_NEEDED.md#q25-a1-first-self-id-fixture-trust-boundary). The other choices in Q25-A and Q25-B are not settled by those checks.
+D193 authorized explicit trusted premises for admission, historical duty and upheld merits. [D205](docs/decisions.en.md#research-and-development-decisions) extends the fixture to both supplied outcomes, not a production procedure. See the [implemented fixture](docs/simulator.en.md#self-id-transaction-fixture) and the [original authorization and bounded alternatives](https://github.com/llblab/facety/blob/8a9d0f52739b03c35a4b769a628d46edeefa70e0/DECISIONS_NEEDED.md#q25-a1-first-self-id-fixture-trust-boundary). The other choices in Q25-A and Q25-B are not settled by those checks.
 
 #### Q25-A2: authentication of voluntary correction
 

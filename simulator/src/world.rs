@@ -517,6 +517,7 @@ pub struct DisputeStats {
     pub self_id_openings_activated: u64,
     pub self_id_openings_cancelled: u64,
     pub self_id_settled: u64,
+    pub self_id_stake_burned: Amount,
     pub self_id_awarded: Amount,
     /// Always zero inside the isolated subset; a non-zero value would contradict D192.
     pub self_id_source_burned: Amount,
