@@ -367,7 +367,7 @@ fn appeal_occupies_the_prior_openers_slot_and_releases_maturity_only_after_execu
     assert!(w.record_appeal_opening_fixture(request, initiator).is_err(), "both target the prior opener");
     w.cancel_case_opening(ordinary, 2).unwrap();
     assert_eq!(w.spendable(2), spendable);
-    // The trusted core appeal fixture has no selected financial contract: its slot is reserved without collateral.
+    // Only the legacy fixture takes the slot without implementing the participant filing stake.
     let appeal = w.record_appeal_opening_fixture(request, initiator).unwrap();
     assert_eq!(w.spendable(2), spendable);
     let refuse_duplicates = |w: &mut World| {

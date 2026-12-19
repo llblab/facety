@@ -20,6 +20,8 @@ For subsequent decisions, record the ID, date, status, one-line paraphrase, what
 
 **D206 — [OWNER SELECTED], 2026-12-20.** An [appeal](facety.protocol.en.md#appeal) challenges a closed case's opening on a new ordinary ladder, replacing automatic Council review. Council intervention follows the general rules. The appeal opening can itself be challenged after closure. A losing appellant risks money, not integrity; a successful challenge carries integrity loss for the wrongful opening's author and responsible filing-time guarantors. Pricing, allocation and reconciliation of successive reversals remain open.
 
+**D207 — [OWNER SELECTED], 2026-12-20.** Set a participant's [appeal base](facety.protocol.en.md#stakes) to twice the immediately challenged case's first stake, including on further appeal. The rationale is to allow for the prior loss alongside a new stake of equal nominal size. This fixes pricing left open in D206, not an actual refund, payer, recipient or distribution rule. See [appeal execution](../DECISIONS_NEEDED.md#q25-c-admitted-appeal-and-exact-restoration).
+
 ## Research and development decisions
 
 These decisions govern how the proposal is investigated and maintained. They add no conditions to Self-ID, admission, monetary rights or Council authority.

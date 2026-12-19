@@ -6,6 +6,7 @@ Decisions and dates live in the [decision log](docs/decisions.en.md#decision-log
 
 ## Unreleased
 
+- D207: a participant's appeal starts at twice the challenged case's first stake, including on further appeal. Compensation and forfeiture allocation remain open. Protocol and guide only; the legacy simulator fixture does not price appeals.
 - D206: appeals now use the ordinary dispute ladder and can themselves be challenged after closure. Council review is no longer automatic. The appellant risks the stake, not integrity for losing; a wrongful opening puts its author and responsible historical guarantors' integrity at risk. The simulator still uses the legacy direct Council fixture.
 - A2: exposed funded Self-ID challenge openings separately from ordinary filings. The typed view preserves the challenger's filing-time roster; structural checks reject malformed rosters and a mismatched challenged-act snapshot. Reading an opening grants no new appeal or penalty authority.
 - A2: added a read-only invitation integrity plan. Supplied findings select the creator and responsible issuance-time guarantors independently; funding and current partners cannot substitute. Tests cover dismissal, creator acquittal, changed links and projected XP. No case execution, new fault rule or financial terms.

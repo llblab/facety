@@ -1,6 +1,6 @@
-//! Council appeal records and voting, separate from the ordinary stake ladder.
+//! Legacy direct Council appeal fixture, not the funded ordinary appeal ladder.
 //! World owns admission, time, restrictions and restoration. These records do not authenticate evidence,
-//! authorize production execution, or choose the still-open appeal financial contract.
+//! authorize production execution, or implement appeal stakes and forfeiture allocation.
 use super::*;
 use crate::chekharda::{council_outcome, Ballot, CouncilOutcome, CouncilRound, CouncilVote, DAY_HOURS};
 
@@ -246,9 +246,8 @@ impl World {
 
     /// Explicit typed-target form of the same admitted fixture; namespace/link mismatches reject before any effects.
     ///
-    /// Unlike the funded ordinary and Self-ID openings (D199), this trusted fixture occupies the prior opener's subject
-    /// slot without reserving collateral: appeal finances are OPEN, and the fixture neither invents a zero-cost production
-    /// appeal nor a mandatory appeal stake. The slot reservation rests on the externally supplied admission premise.
+    /// Trusted admission reserves the prior opener's slot without collateral in this legacy fixture.
+    /// It does not implement the participant's doubled filing stake or the subsequent ordinary ladder.
     pub fn record_transaction_appeal_fixture(&mut self, request: u32, target: TransactionTarget, initiator: AppealInitiator) -> Result<u32, Reject> {
         let prior_case = self.appeal_request(request).ok_or(Reject("no such appeal request"))?.prior_case;
         if target != TransactionTarget::Opening(prior_case) {

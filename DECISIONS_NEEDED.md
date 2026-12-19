@@ -32,7 +32,7 @@ Beyond the protocol's [one-act collection-before-cut case](docs/facety.protocol.
 
 ### Q25-C: admitted appeal and exact restoration
 
-Under [Appeal](docs/facety.protocol.en.md#appeal), which evidence, linked records and authenticated authorities admit and execute the appeal and fee-free repair of wrongfully cut links? Bind the participant's base stake and forfeiture destination, collective initiation on the ladder and its funding, opening merits amounts and transferred-money refunds. Do not infer a Treasury or an identity-case price. The [legacy fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and bypasses the ladder; the population runner supplies conditional approved reversals.
+Under [Appeal](docs/facety.protocol.en.md#appeal), which evidence, linked records and authenticated authorities admit and execute the appeal and fee-free repair of wrongfully cut links? The [doubled stake](docs/facety.protocol.en.md#stakes) fixes collateral, not compensation. If the appellant wins without opposition, their own backing is due back and there is no opposing position to collect from. What pays for the prior loss? Distinguish the payer, the person who actually lost funds and the filing participant; they need not coincide. Bind the eligible loss, shortfall, forfeiture destination, collective initiation and funding, opening merits amounts and transferred-money refunds. Neither unpaid debt nor a past burn supplies funds. Do not infer a Treasury. The [legacy fixture](docs/simulator.en.md#appeal-fixture-contract) supplies authority and bypasses the ladder; the population runner supplies conditional approved reversals.
 
 When a successful appeal is itself overturned, which earlier effects are reinstated, at what time and with what attribution? Distinguish the appellant's loss on their own ladder from a later finding against their opening. Account for intervening repairs, payments, independent cases and already executed losses without duplicate enforcement. Clarify the target and remedy when the original defense won and the original opener already lost.
 
@@ -157,7 +157,7 @@ Analyst-selected engineering discriminator, not a protocol policy ([C0](studies/
 
 Every level is an owner-requested placeholder, not calibration; each range needs a citation or **no basis** in preregistration.
 
-- **Core:** c, K, T, B, V, J, Standing window, finder fraction, stake, appeal doubling; earlier c3/K5/T14/B100/V90/J101/active28 are placeholders.
+- **Core:** c, K, T, B, V, J, Standing window, finder fraction, stake, historical appeal doubling (distinct from the current [stake rule](docs/facety.protocol.en.md#stakes)); earlier c3/K5/T14/B100/V90/J101/active28 are placeholders.
 - **Phase:** N_min {30,60,100,300}, P1a/b/c, value cap, account age, path activation, jury quorum/shortage, transition dates, retroactivity.
 - **Invitations:** A(1,1), B P3/7 b0, H P3/7 b1/P/2P, BOND, PURCHASE F1/3/7; A cooldown differs from the native banked-burst default; b=P·E co-binds, strict reduction needs b>P·E.
 - **Governance:** s 0 vs 0.2, s_treasury_max, electorates, safeguards, lambda-feedback, treasury uses; no reserve or price floor.
