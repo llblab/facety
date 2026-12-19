@@ -6,8 +6,8 @@ Decisions and dates live in the [decision log](docs/decisions.en.md#decision-log
 
 ## Unreleased
 
+- A2: verified the trusted appeal path in both reversal orders with partial, exact and cross-case repayment. A reversal after a defense win cancels a fractional shortfall while preserving the original transfer and paid burns. No change to financial rules or appeal funding.
 - D205 resumes reference work only (A2 through B2). The trusted single-position Self-ID fixture now executes either supplied verdict. Dismissal burns only the reserved first stake, halves the accuser's integrity, preserves the author's acts and releases surviving maturities. Matching replay is idempotent; restoration removes the case penalty without refunding the burn. No production adjudication or launch authorization.
-
 - D204 (owner decision, 2026-11-24): production selected as the only source of human evidence; the strategy of launching without prior human calibration is accepted, deployment is not. Deployment waits on production-verified instrumentation (C1/Q28), consent/ethics (D108), a preregistered observation plan with interventions and kill criteria (C2/Q29), the F1 signed residual-risk acceptance, and explicit authorization. D168 stays REVISE; no pilot precedes mainnet; personal data stays unauthorized.
 - Clarified the D204 boundary: strategy acceptance, F1 residual-risk acceptance for an identified production configuration and deployment authorization are separate acts; a synthetic instrumentation model is not production readiness; the genesis network is production, not a pilot; interventions preserve rights and remedies without selecting new thresholds or authorities; Facety's development stays deferred while DEOS, Atmo and Digifall mature. Documentation only.
 

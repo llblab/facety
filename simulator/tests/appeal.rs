@@ -18,7 +18,7 @@ fn world() -> World {
     World::new(Config { base_stake: Some(7), ..Config::default() }, 12, &pairs)
 }
 
-fn closed_wrongful_case() -> (World, u32) {
+fn active_case() -> (World, u32) {
     let mut w = world();
     for id in (0..12).filter(|&id| id != 5) {
         w.create_self_id(id).unwrap();
@@ -39,6 +39,11 @@ fn closed_wrongful_case() -> (World, u32) {
     assert!(w.xp(0) > w.xp(5));
     let prior = w.record_case_opening(&[0, 5]).unwrap();
     w.tick(w.now() + DAY);
+    (w, prior)
+}
+
+fn closed_wrongful_case() -> (World, u32) {
+    let (mut w, prior) = active_case();
     w.tick(w.case_deadline(prior).unwrap());
     assert_eq!(w.settle_case(prior, None).unwrap().winner, Side::Accuser);
     assert!(!w.accepted(5));
@@ -115,6 +120,107 @@ fn wrongful_sanction_request_pending_vote_and_precise_restoration_end_to_end() {
     w.tick(w.now());
     let new_act = w.create_self_id(5).unwrap();
     assert!(!w.act_guarantors(new_act).is_empty());
+    w.audit().unwrap();
+}
+
+#[test]
+fn either_appeal_order_cancels_only_its_unpaid_fifo_remainder() {
+    // Three funded openings. Each accused can pay the award in full; their sole common guarantor
+    // has spent its only right, so the three separate 7 FCTY liabilities all become debt.
+    let mut base = World::new(Config { base_stake: Some(7), ..Config::default() }, 7, &[(0, 1), (0, 2), (0, 3), (3, 4), (3, 5), (3, 6)]);
+    let guarantor = 3;
+    let right = base.create_self_id(guarantor).unwrap();
+    base.tick(DAY);
+    base.open_valence(guarantor, 1, right).unwrap();
+    for day in 0..21 {
+        let funding = base.create_self_id(0).unwrap();
+        if day < 7 {
+            for id in [1, 4, 5, 6] {
+                base.create_self_id(id).unwrap();
+            }
+        }
+        base.tick(base.now() + DAY);
+        base.convert_to_collector(0, funding).unwrap();
+    }
+    let cases = [4, 5, 6].map(|id| base.record_case_opening(&[0, id]).unwrap());
+    base.tick(base.now() + DAY);
+    base.tick(base.case_deadline(cases[0]).unwrap());
+    let histories = cases.map(|case| base.settle_case(case, None).unwrap());
+    assert_eq!(base.liquid(0), Amount::coins(42), "three transfers plus the released stakes");
+    assert_eq!((base.debt(guarantor), base.stats.debt_created), (Amount::coins(21), Amount::coins(21)));
+    base.audit().unwrap();
+
+    // Explicit expectations span partial payment, the FIFO boundary and payment into later claims.
+    for (paid, remaining) in [(5, [2, 7, 7]), (7, [0, 7, 7]), (9, [0, 5, 7]), (16, [0, 0, 5])] {
+        let mut repaid = base.clone();
+        for _ in 0..paid {
+            repaid.create_self_id(guarantor).unwrap();
+            repaid.tick(repaid.now() + DAY);
+        }
+        let burned = base.burned() + Amount::coins(paid);
+        assert_eq!(repaid.burned(), burned);
+        for order in [[0, 1], [1, 0]] {
+            let mut w = repaid.clone();
+            let mut outstanding = Amount::coins(21 - paid);
+            let mut cancelled = Amount::ZERO;
+            for i in order {
+                let request = w.request_appeal(cases[i], guarantor).unwrap();
+                let appeal = w.record_appeal_opening_fixture(request, AppealInitiator::TrustedCollectiveCouncil).unwrap();
+                w.tick(w.now() + DAY);
+                vote_and_close(&mut w, appeal, AppealVote::ReverseAndRestore);
+                assert_eq!(w.debt(guarantor), outstanding, "recognition is not execution");
+                let executed = w.resolve_appeal(appeal).unwrap();
+                let AppealExecution::Restored(result) = &executed else { panic!("expected a reversal, got {executed:?}") };
+                let due = Amount::coins(remaining[i]);
+                assert_eq!(result.debt_cancelled, due);
+                outstanding -= due;
+                cancelled += due;
+                assert_eq!(w.resolve_appeal(appeal).unwrap(), executed);
+                assert_eq!((w.debt(guarantor), w.stats.debt_cancelled), (outstanding, cancelled));
+                assert_eq!((w.debt_repaid(guarantor), w.burned()), (Amount::coins(paid), burned));
+                assert_eq!((w.supply(), w.liquid(0)), (repaid.supply(), base.liquid(0)));
+                for (case, history) in cases.iter().zip(&histories) {
+                    assert_eq!(w.case_outcome(*case), Some(history));
+                }
+                w.audit().unwrap();
+            }
+            assert_eq!(w.debt(guarantor), Amount::coins(remaining[2]));
+            assert!(w.accepted(4) && w.accepted(5) && !w.accepted(6));
+        }
+    }
+}
+
+#[test]
+fn reversing_a_defense_win_preserves_the_forfeit_and_cancels_only_fractional_arrears() {
+    let (mut w, prior) = active_case();
+    let defender_balance = w.liquid(1);
+    w.join_case(prior, 1).unwrap();
+    w.join_case(prior, 2).unwrap();
+    w.tick(w.case_deadline(prior).unwrap());
+    let history = w.settle_case(prior, Some(Side::Accused)).unwrap();
+    assert_eq!(history.losers, [0, 2]);
+    let award = defender_balance + Amount::coins(7);
+    assert_eq!((w.liquid(0), w.liquid(1)), (Amount::ZERO, award));
+    // Position 3 owes 7 * 1.2^2 = 10.08. Ten later maturities burn 10, leaving exactly 0.08.
+    let remainder = Amount::from_atoms(80_000_000_000);
+    assert_eq!(w.debt(2), Amount::coins(10) + remainder);
+    let burned = w.burned();
+    for _ in 0..10 {
+        w.create_self_id(2).unwrap();
+        w.tick(w.now() + DAY);
+    }
+    let request = w.request_appeal(prior, 2).unwrap();
+    let appeal = w.record_appeal_opening_fixture(request, AppealInitiator::TrustedCollectiveCouncil).unwrap();
+    w.tick(w.now() + DAY);
+    vote_and_close(&mut w, appeal, AppealVote::ReverseAndRestore);
+    assert_eq!(w.debt(2), remainder);
+    let AppealExecution::Restored(result) = w.resolve_appeal(appeal).unwrap() else { panic!("expected reversal") };
+    assert_eq!((result.debt_cancelled, result.penalty_events), (remainder, 2));
+    assert_eq!((w.debt(2), w.debt_repaid(2), w.burned()), (Amount::ZERO, Amount::coins(10), burned + Amount::coins(10)));
+    assert_eq!((w.liquid(0), w.liquid(1)), (Amount::ZERO, award));
+    assert_eq!((w.coefficient(0), w.coefficient(2)), (COEF_ONE, COEF_ONE));
+    assert_eq!(w.case_outcome(prior), Some(&history));
+    assert!(w.accepted(5), "restoration alone cannot impose a new identity sanction");
     w.audit().unwrap();
 }
 
